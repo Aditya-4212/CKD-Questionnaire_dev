@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="{{ lang | default('en') }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{% endblock %}</title>
+<style>
+  :root { color-scheme: light; }
+  body { font-family: "Noto Sans", "Noto Sans Telugu", "Noto Sans Devanagari", "Noto Sans Kannada", "Noto Sans Oriya",
+         "Noto Sans Tamil", "Noto Sans Bengali", system-ui, -apple-system, "Segoe UI", sans-serif;
+         color: #0f172a; margin: 0; background: #f8fafc; line-height: 1.45; font-size: 14px; }
+  main { max-width: 900px; margin: 0 auto; padding: 28px 32px 48px; background: #fff; min-height: 100vh; box-sizing: border-box; }
+  header.doc { border-bottom: 3px solid #1e3a8a; padding-bottom: 12px; margin-bottom: 20px; }
+  header.doc h1 { color: #1e3a8a; margin: 0 0 4px; font-size: 22px; }
+  .muted { color: #475569; } .small { font-size: 12px; }
+  h2 { font-size: 16px; color: #1e3a8a; border-bottom: 1px solid #cbd5e1; padding-bottom: 4px; margin: 24px 0 10px; }
+  table { border-collapse: collapse; width: 100%; margin: 6px 0 12px; }
+  th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; vertical-align: top; }
+  th { background: #f1f5f9; font-weight: 600; } td.num, th.num { text-align: right; white-space: nowrap; }
+  dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; }
+  dl.facts dt { color: #475569; } dl.facts dd { margin: 0; font-weight: 600; }
+  .tiles { display: flex; flex-wrap: wrap; gap: 10px; }
+  .tile { border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 14px; min-width: 120px; }
+  .tile b { display: block; font-size: 22px; color: #1e3a8a; }
+  .note { border-left: 4px solid #f59e0b; background: #fffbeb; padding: 8px 12px; margin: 12px 0; }
+  .toolbar { position: sticky; top: 0; background: #1e3a8a; color: #fff; padding: 8px 16px; display: flex; justify-content: space-between; align-items: center; }
+  .toolbar button { background: #fff; color: #1e3a8a; border: 0; border-radius: 6px; padding: 6px 14px; font-weight: 600; cursor: pointer; }
+  footer { margin-top: 32px; border-top: 1px solid #cbd5e1; padding-top: 8px; font-size: 11px; color: #64748b; }
+  @media print { .toolbar { display: none; } body { background: #fff; } main { padding: 0; min-height: 0; }
+                 h2 { break-after: avoid; } tr { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<div class="toolbar"><span>{{ self.title() }}</span><button type="button" onclick="window.print()">Print / Save as PDF</button></div>
+<main>
+{% block content %}{% endblock %}
+<footer>Generated {{ generated_at }} UTC by the CKD-UACR Research and Field Survey app. {% block footer %}{% endblock %}</footer>
+</main>
+</body>
+</html>

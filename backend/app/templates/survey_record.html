@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Interview record {{ s.respondent_code }}{% endblock %}
+{% block content %}
+<header class="doc">
+  <h1>Interview record · {{ s.respondent_code }}</h1>
+  <div class="muted">{{ s.questionnaire }} · {{ s.language_label }}</div>
+</header>
+<dl class="facts">
+  <dt>Status</dt><dd>{{ "Submitted" if s.status == "submitted" else "In progress (not submitted)" }}</dd>
+  <dt>Respondent group</dt><dd>{{ group_label }}</dd>
+  <dt>Area type</dt><dd>{{ s.setting | replace("_", " ") | capitalize }}</dd>
+  <dt>Collected by</dt><dd>{{ s.field_worker }}</dd>
+  <dt>Consent</dt><dd>{% if s.consent_method %}Given ({{ s.consent_method }}){% else %}Not recorded{% endif %}</dd>
+  <dt>Submitted (UTC)</dt><dd>{{ s.submitted_at or "–" }}</dd>
+  <dt>Location</dt><dd>{% if s.location %}{{ "%.5f" | format(s.location.latitude) }}, {{ "%.5f" | format(s.location.longitude) }}{% if s.location.accuracy is not none %} (± {{ s.location.accuracy | round | int }} m){% endif %}{% else %}Not recorded{% endif %}</dd>
+</dl>
+<h2>Answers</h2>
+<table>
+  <thead><tr><th class="num">#</th><th>Question</th><th>Answer</th></tr></thead>
+  <tbody>
+  {% for a in s.answers %}
+    <tr>
+      <td class="num">{{ a.n }}</td>
+      <td><span lang="{{ lang }}">{{ a.text }}</span>{% if a.text_en %}<div class="small muted">English meaning: {{ a.text_en }}</div>{% endif %}</td>
+      <td>{{ a.label if a.label is not none else "–" }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% if s.observations %}
+<h2>Field observations</h2>
+{% for o in s.observations %}<p>{{ o }}</p>{% endfor %}
+{% endif %}
+<div class="note small">Confidential research record. The respondent is identified only by an anonymous code. Store and share it as your ethics approval requires.</div>
+{% endblock %}

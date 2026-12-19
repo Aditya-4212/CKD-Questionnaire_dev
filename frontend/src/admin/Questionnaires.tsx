@@ -1,0 +1,310 @@
+import { useState } from "react";
+import type { Callback, Json, PageProps } from "../types";
+import { del, download, post, put } from "../shared/api";
+import { AnswerPreview, Badge, Button, Card, Empty, Field, LanguageTag, Loading, Menu, Modal, Notice, PageHeader, safeFileName, useAction, useData } from "../shared/ui";
+import { go } from "../shared/nav";
+
+const ISSUE_TEXT: Record<string, Json> = {
+  variable_not_approved: "variable not approved",
+  page_not_checked: "source page not checked",
+  not_approved: "question not approved",
+  superseded_source: "cites a superseded edition",
+  rejected: "rejected",
+};
+
+/** Pick questions for a questionnaire and put them in order. Draft questions can be included; they must be approved before publishing. */
+function QuestionPicker({ questions, ids, group, language = "en", onChange }: { questions: Json; ids: Json; group: Json; language?: Json; onChange: Callback }) {
+  const [showDrafts, setShowDrafts] = useState(true);
+  const byId = new Map(questions.map((q: Json) => [q.id, q]));
+  const chosen = ids.map((id: Json) => byId.get(id)).filter(Boolean);
+  const pool = questions.filter((q: Json) => q.respondent_group === group && (q.language || "en") === language && q.status !== "rejected" && !ids.includes(q.id)
+    && (showDrafts || q.status === "approved"));
+  const move = (i: Json, d: Json) => {
+    const next = [...ids];
+    [next[i], next[i + d]] = [next[i + d], next[i]];
+    onChange(next);
+  };
+  return (
+    <div className="grid gap-3 lg:grid-cols-2">
+      <div className="rounded-lg border border-slate-200 p-3">
+        <h4 className="mb-2 text-sm font-semibold">In this questionnaire ({chosen.length}), in the order asked</h4>
+        {chosen.length === 0 && <p className="text-sm text-slate-500">Add questions from the list on the right.</p>}
+        <ol className="space-y-1">
+          {chosen.map((q: Json, i: Json) => (
+            <li key={q.id} className="flex items-start gap-2 rounded bg-slate-50 p-2 text-sm">
+              <b className="w-5 shrink-0 text-right">{i + 1}.</b>
+              <span className="min-w-0 flex-1"><span lang={q.language}>{q.text}</span>
+                {q.text_en && <span className="block text-xs text-slate-600">{q.text_en}</span>}
+                <span className="mt-0.5 block text-xs text-slate-500">{q.code} · {q.variable} {q.issues.length > 0 && <span className="text-amber-700">· {q.issues.map((x: Json) => ISSUE_TEXT[x]).join(", ")}</span>}</span>
+              </span>
+              <span className="flex shrink-0 gap-1">
+                <button type="button" className="rounded border px-1.5 disabled:opacity-30" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up">↑</button>
+                <button type="button" className="rounded border px-1.5 disabled:opacity-30" disabled={i === chosen.length - 1} onClick={() => move(i, 1)} aria-label="Move down">↓</button>
+                <button type="button" className="rounded border px-1.5 text-red-700" onClick={() => onChange(ids.filter((x: Json) => x !== q.id))} aria-label="Remove">✕</button>
+              </span>
+            </li>
+          ))}
+        </ol>
+      </div>
+      <div className="rounded-lg border border-slate-200 p-3">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <h4 className="text-sm font-semibold">Available questions ({pool.length})</h4>
+          <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={showDrafts} onChange={(e) => setShowDrafts(e.target.checked)} /> include not-yet-approved</label>
+        </div>
+        {pool.length === 0 && <p className="text-sm text-slate-500">No more questions for this respondent group in this language.</p>}
+        <ul className="max-h-96 space-y-1 overflow-y-auto">
+          {pool.map((q: Json) => (
+            <li key={q.id} className="flex items-start gap-2 p-1 text-sm">
+              <button type="button" className="shrink-0 rounded border border-blue-600 px-2 text-blue-700" onClick={() => onChange([...ids, q.id])}>Add</button>
+              <span className="min-w-0"><span lang={q.language}>{q.text}</span> <Badge value={q.status} />
+                {q.text_en && <span className="block text-xs text-slate-600">{q.text_en}</span>}
+                <span className="block text-xs text-slate-500">{q.code} · {q.variable}</span></span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+/** What still stops a clean publish (only shown when something does). */
+function Readiness({ qn, onRemoveRejected, busy }: { qn: Json; onRemoveRejected: Callback; busy: Json }) {
+  const blocked = qn.readiness.filter((r: Json) => r.issues.length);
+  if (!qn.readiness.length || !blocked.length) return null;
+  const rejected = qn.readiness.filter((r: Json) => r.issues.includes("rejected"));
+  return (
+    <details className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+      <summary className="cursor-pointer font-medium">{blocked.length} of {qn.readiness.length} questions not fully reviewed</summary>
+      <ul className="mt-2 space-y-0.5">
+        {blocked.map((r: Json) => <li key={r.id}><b>{r.code}</b> {r.text.length > 70 ? `${r.text.slice(0, 70)}…` : r.text}: {r.issues.map((x: Json) => ISSUE_TEXT[x]).join(", ")}</li>)}
+      </ul>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <Button kind="plain" className="!py-1 text-xs" onClick={() => go("questions", { qn: qn.id })}>Review them</Button>
+        {rejected.length > 0 && <Button kind="plain" className="!py-1 text-xs" busy={busy} onClick={onRemoveRejected}>Remove the {rejected.length} rejected</Button>}
+      </div>
+      {qn.can_force && <p className="mt-2 text-xs">You can still publish: the clinical reviewer confirms in the next step.</p>}
+    </details>
+  );
+}
+
+/** One clinical review: who checked the questions, and their confirmation. Warns if some are not fully reviewed. */
+function PublishDialog({ qn, onDone, onCancel }: { qn: Json; onDone: Callback; onCancel: Callback }) {
+  const open = qn.readiness.filter((r: Json) => r.issues.length);
+  const [form, setForm] = useState({ approved_by: qn.versions.at(-1)?.approved_by || "", approval_note: "", confirmed: false });
+  const { message, busy, run } = useAction();
+  const next = qn.versions.length + 1;
+  const submit = (e: Json) => {
+    e.preventDefault();
+    run("publish", async () => {
+      await post(`/admin/questionnaires/${qn.id}/publish`, { approved_by: form.approved_by, approval_note: form.approval_note, skip_review: !qn.ready });
+      onDone(next);
+    });
+  };
+  return (
+    <Modal title={`Publish “${qn.title}” as version ${next}`} onClose={onCancel}>
+      <form onSubmit={submit} className="space-y-3">
+        <p className="text-sm text-slate-600">The {qn.question_ids.length} questions are frozen exactly as they are now. Later changes become version {next + 1}.</p>
+        {open.length > 0 && (
+          <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            {open.length} of {qn.readiness.length} questions have not been through every review step. The version will be marked “not fully reviewed”.
+          </div>
+        )}
+        <Field label="Clinical reviewer"><input value={form.approved_by} onChange={(e) => setForm({ ...form, approved_by: e.target.value })} required minLength={3} placeholder="e.g. Dr. A. Rao" /></Field>
+        <Field label="Note (optional): date, ethics reference"><input value={form.approval_note} onChange={(e) => setForm({ ...form, approval_note: e.target.value })} /></Field>
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-0.5" checked={form.confirmed} onChange={(e) => setForm({ ...form, confirmed: e.target.checked })} required />
+          <span>I have checked these questions for clinical accuracy and participant safety.</span>
+        </label>
+        <Notice message={message} />
+        <div className="flex gap-2">
+          <Button type="submit" busy={busy} disabled={!form.confirmed || form.approved_by.trim().length < 3}>Publish version {next}</Button>
+          <Button kind="plain" onClick={onCancel}>Cancel</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+const STATUS = (q: Json) => !q.versions.length ? ["Draft", "bg-amber-100 text-amber-900"]
+  : q.changed ? [`Live v${q.versions.length} · changes not published`, "bg-blue-100 text-blue-900"]
+    : [`Live v${q.versions.length}`, "bg-green-100 text-green-800"];
+
+/** How the respondent will see a questionnaire: consent text, then each question with its answer buttons. */
+function Preview({ title, group, consent, questions, language = "en", words, onClose }: { title: Json; group: Json; consent: Json; questions: Json; language?: Json; words: Json; onClose: Callback }) {
+  return (
+    <Modal title={`Preview: ${title}`} onClose={onClose} wide>
+      <p className="mb-3 text-sm text-slate-600">{group} · {questions.length} questions. This is what field workers and public-link participants see.</p>
+      <div lang={language} className="mb-4 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm whitespace-pre-wrap">{consent}</div>
+      <ol className="space-y-3">
+        {questions.map((q: Json, i: Json) => (
+          <li key={q.id} className="rounded-lg border border-slate-200 p-3">
+            <p lang={language} className="mb-2 text-sm font-medium">{i + 1}. {q.text}</p>
+            {q.text_en && <p className="mb-2 text-xs text-slate-600">English meaning (not shown to respondents): {q.text_en}</p>}
+            <AnswerPreview q={q} words={words} />
+          </li>
+        ))}
+      </ol>
+    </Modal>
+  );
+}
+
+export default function Questionnaires({ meta, onChange = () => {} }: PageProps) {
+  const list = useData("/admin/questionnaires");
+  const questions = useData("/admin/questions");
+  const { message, busy, run } = useAction();
+  const [form, setForm] = useState<Json>(null);
+  const [publishing, setPublishing] = useState<Json>(null);
+  const [preview, setPreview] = useState<Json>(null);
+  const [show, setShow] = useState("all");
+  if (!list.data || !questions.data) return <Loading error={list.error || questions.error} />;
+
+  const blank = { title: "", respondent_group: "patient" in meta.groups ? "patient" : "doctor", language: "en", consent_text: meta.default_consent, question_ids: [] };
+  const reload = async () => { await Promise.all([list.reload(), questions.reload()]); onChange(); };
+  const byId = new Map(questions.data.map((q: Json) => [q.id, q]));
+  const fileName = (title: Json, label: Json, ext: Json) => `${safeFileName(title)}_${label}.${ext}`;
+  const get = (key: Json, path: Json, name: Json) => run(key, () => download(path, name));
+
+  const save = (e: Json) => {
+    e.preventDefault();
+    run("save", async () => {
+      form.id ? await put(`/admin/questionnaires/${form.id}`, form) : await post("/admin/questionnaires", form);
+      setForm(null);
+      await reload();
+    }, "Saved.");
+  };
+  const removeRejected = (qn: Json) => run(`rm${qn.id}`, async () => {
+    const keep = qn.readiness.filter((r: Json) => !r.issues.includes("rejected")).map((r: Json) => r.id);
+    await put(`/admin/questionnaires/${qn.id}`, { ...qn, question_ids: keep });
+    await reload();
+  }, "Rejected questions removed.");
+  const duplicate = (qn: Json) => run(`dup${qn.id}`, async () => { await post(`/admin/questionnaires/${qn.id}/duplicate`); await reload(); }, "Copy made. It is a draft.");
+  const remove = (qn: Json) => confirm(`Delete the draft “${qn.title}”? Its questions stay in Review questions.`) &&
+    run(`del${qn.id}`, async () => { await del(`/admin/questionnaires/${qn.id}`); await reload(); }, "Draft deleted.");
+  const draftQuestions = (q: Json) => q.question_ids.map((id: Json) => byId.get(id)).filter(Boolean);
+  const counts: Record<string, Json> = { all: list.data.length, draft: list.data.filter((q: Json) => !q.versions.length).length,
+    live: list.data.filter((q: Json) => q.versions.length).length, changed: list.data.filter((q: Json) => q.versions.length && q.changed).length };
+  const shown = list.data.filter((q: Json) => show === "all" || (show === "draft" ? !q.versions.length : show === "live" ? q.versions.length : q.versions.length && q.changed));
+
+  return (
+    <>
+      <PageHeader title="Publish questionnaires" actions={<Button onClick={() => { setForm(blank); scrollTo(0, 0); }}>New questionnaire</Button>}>
+        Check, download and publish questionnaires. Publishing freezes a version that field workers and participants can answer.
+      </PageHeader>
+      {preview && <Preview {...preview} onClose={() => setPreview(null)} />}
+      {publishing && <PublishDialog qn={publishing} onCancel={() => setPublishing(null)}
+        onDone={async (n: Json) => { setPublishing(null); await reload(); run("ok", async () => {}, `Version ${n} published. Share it with a link or field workers.`); }} />}
+      {message && <div className="sticky top-14 z-20"><Notice message={message} /></div>}
+      {form && (
+        <Card title={form.id ? `Edit “${form.title}”` : "New questionnaire"}>
+          <form onSubmit={save} className="space-y-3">
+            <div className="grid gap-2 sm:grid-cols-3">
+              <Field label="Title"><input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required minLength={3} /></Field>
+              <Field label="Language">
+                <select value={form.language || "en"} onChange={(e) => setForm({ ...form, language: e.target.value, question_ids: [] })}>
+                  {Object.entries<Json>(meta.languages).map(([code, l]) => <option key={code} value={code}>{l.label}</option>)}
+                </select>
+              </Field>
+              <Field label="Who answers">
+                <select value={form.respondent_group} onChange={(e) => setForm({ ...form, respondent_group: e.target.value, question_ids: [] })}>
+                  {Object.entries<Json>(meta.groups).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                </select>
+              </Field>
+            </div>
+            <Field label="Consent statement (read to each person first)">
+              <textarea rows={3} lang={form.language || "en"} value={form.consent_text} onChange={(e) => setForm({ ...form, consent_text: e.target.value })} required />
+            </Field>
+            <QuestionPicker questions={questions.data} ids={form.question_ids} group={form.respondent_group} language={form.language || "en"}
+              onChange={(ids: Json) => setForm({ ...form, question_ids: ids })} />
+            <div className="flex gap-2">
+              <Button type="submit" busy={busy === "save"}>Save</Button>
+              <Button kind="plain" onClick={() => setForm(null)}>Cancel</Button>
+            </div>
+          </form>
+        </Card>
+      )}
+      {list.data.length > 0 && (
+        <div role="tablist" className="flex flex-wrap gap-1">
+          {[["all", "All"], ["draft", "Drafts"], ["live", "Live"], ["changed", "Changes to publish"]].map(([k, label]) => (
+            <button key={k} role="tab" type="button" aria-selected={show === k} onClick={() => setShow(k)}
+              className={`rounded-full px-3 py-1.5 text-sm ${show === k ? "bg-blue-700 text-white" : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"}`}>
+              {label} <span className="opacity-70">{counts[k]}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {list.data.length === 0 && <Empty>No questionnaires yet. Generate one on Documents or Studies, or press New questionnaire.</Empty>}
+      {shown.map((q: Json) => {
+        const [status, colour] = STATUS(q);
+        const live = q.versions.at(-1);
+        const n = q.question_ids.length;
+        return (
+          <Card key={q.id}>
+            <div className="flex flex-wrap items-start gap-3">
+              <div className="min-w-0 flex-1">
+                <h3 lang={q.language} className="text-lg font-semibold">{q.title}</h3>
+                <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-600">
+                  <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${colour}`}>{status}</span>
+                  <LanguageTag code={q.language} label={q.language_label} always />
+                  <span>{meta.groups[q.respondent_group]}</span>·<span>{n} {n === 1 ? "question" : "questions"}</span>
+                  {q.versions.length > 0 && <>·<span>{q.responses} {q.responses === 1 ? "response" : "responses"}</span>·<span>{q.active_links} active {q.active_links === 1 ? "link" : "links"}</span>·<span>{q.field_workers} field {q.field_workers === 1 ? "worker" : "workers"}</span></>}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button kind="plain" disabled={!n} onClick={() => setPreview({ title: q.title, group: meta.groups[q.respondent_group],
+                  consent: q.consent_text, language: q.language, words: meta.ui?.[q.language], questions: draftQuestions(q) })}>Preview</Button>
+                <Menu label="Download" items={[
+                  { label: "Form as PDF (current draft)", disabled: !n, onClick: () => get(`pdf${q.id}`, `/admin/questionnaires/${q.id}/form.pdf`, fileName(q.title, "draft", "pdf")) },
+                  { label: "Form as Word (current draft)", disabled: !n, onClick: () => get(`doc${q.id}`, `/admin/questionnaires/${q.id}/form.docx`, fileName(q.title, "draft", "docx")) },
+                  { label: "Form as Excel (current draft)", disabled: !n, onClick: () => get(`xls${q.id}`, `/admin/questionnaires/${q.id}/form.xlsx`, fileName(q.title, "draft", "xlsx")) },
+                  { label: `Form as PDF (live v${live?.number})`, hidden: !live, onClick: () => get(`vpdf${q.id}`, `/admin/versions/${live.id}/form.pdf`, fileName(live.title, `v${live.number}`, "pdf")) },
+                  { label: `Form as Word (live v${live?.number})`, hidden: !live, onClick: () => get(`vdoc${q.id}`, `/admin/versions/${live.id}/form.docx`, fileName(live.title, `v${live.number}`, "docx")) },
+                  { label: `Form as Excel (live v${live?.number})`, hidden: !live, onClick: () => get(`vxls${q.id}`, `/admin/versions/${live.id}/form.xlsx`, fileName(live.title, `v${live.number}`, "xlsx")) },
+                  { label: `Filled forms as Excel (live v${live?.number})`, hidden: !live, onClick: () => get(`vfill${q.id}`, `/admin/versions/${live.id}/responses.xlsx`, fileName(live.title, `v${live.number}_filled_forms`, "xlsx")) },
+                ]} />
+                <Menu items={[
+                  { label: "Edit questions and consent", onClick: () => { setForm({ ...q }); scrollTo(0, 0); } },
+                  { label: "Review its questions", onClick: () => go("questions", { qn: q.id }) },
+                  { label: "Open its study", hidden: !q.study_id, onClick: () => { location.hash = `study/${q.study_id}/review`; } },
+                  { label: "Duplicate", onClick: () => duplicate(q) },
+                  { label: "Delete draft", danger: true, hidden: q.versions.length > 0, onClick: () => remove(q) },
+                ]} />
+                {(q.changed || !q.versions.length) && (
+                  <Button disabled={!n || (!q.ready && !q.can_force)} title={!q.ready && !q.can_force ? "Remove rejected questions and questions citing a superseded edition first" : ""}
+                    onClick={() => setPublishing(q)}>{q.versions.length ? `Publish v${q.versions.length + 1}` : "Publish"}</Button>
+                )}
+              </div>
+            </div>
+            <Readiness qn={q} busy={busy === `rm${q.id}`} onRemoveRejected={() => removeRejected(q)} />
+            {live && (
+              <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm">
+                <span className="min-w-0 flex-1 text-green-900">
+                  <b>Version {live.number} is live</b> · approved by {live.approved_by} · {new Date(live.published_at).toLocaleDateString()}
+                  {!live.reviewed && <span className="ml-2 rounded-full bg-amber-100 px-2 text-xs font-semibold text-amber-900">not fully reviewed</span>}
+                </span>
+                <Button className="!py-1.5 text-sm" onClick={() => go("fieldwork", { version: live.id })}>Share link · field workers →</Button>
+                <Button kind="plain" className="!py-1.5 text-sm" onClick={() => setPreview({ title: `${live.title} v${live.number}`, group: meta.groups[q.respondent_group],
+                  consent: live.consent_text, language: live.language, words: meta.ui?.[live.language], questions: live.questions })}>Preview v{live.number}</Button>
+              </div>
+            )}
+            {q.versions.length > 1 && (
+              <details className="mt-2 text-sm">
+                <summary className="cursor-pointer text-slate-600">Earlier versions ({q.versions.length - 1})</summary>
+                <ul className="mt-2 space-y-1">
+                  {[...q.versions].reverse().slice(1).map((v) => (
+                    <li key={v.id} className="flex flex-wrap items-center gap-2">
+                      <span className="flex-1">Version {v.number} · {v.questions.length} questions · {v.approved_by} · {new Date(v.published_at).toLocaleDateString()}</span>
+                      <button type="button" className="text-blue-700 hover:underline" onClick={() => get(`p${v.id}`, `/admin/versions/${v.id}/form.pdf`, fileName(v.title, `v${v.number}`, "pdf"))}>PDF</button>
+                      <button type="button" className="text-blue-700 hover:underline" onClick={() => get(`w${v.id}`, `/admin/versions/${v.id}/form.docx`, fileName(v.title, `v${v.number}`, "docx"))}>Word</button>
+                      <button type="button" className="text-blue-700 hover:underline" onClick={() => get(`x${v.id}`, `/admin/versions/${v.id}/form.xlsx`, fileName(v.title, `v${v.number}`, "xlsx"))}>Excel</button>
+                      <button type="button" className="text-blue-700 hover:underline" onClick={() => get(`f${v.id}`, `/admin/versions/${v.id}/responses.xlsx`, fileName(v.title, `v${v.number}_filled_forms`, "xlsx"))}>Filled forms</button>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </Card>
+        );
+      })}
+    </>
+  );
+}

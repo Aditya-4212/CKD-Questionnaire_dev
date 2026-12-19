@@ -1,0 +1,22 @@
+@import "tailwindcss";
+
+/* Questionnaires can be in Telugu, Hindi, Kannada, Odia, Tamil, Bengali or Nepali. The Noto fonts for these
+   scripts are bundled (src/main.jsx), so every phone shows them correctly, even one without Odia or Kannada
+   fonts. They come after the usual fonts: English text looks as before, and a browser downloads a script's
+   font only when a page actually contains that script. */
+@theme {
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Noto Sans Telugu", "Noto Sans Devanagari", "Noto Sans Kannada",
+    "Noto Sans Oriya", "Noto Sans Tamil", "Noto Sans Bengali", "Apple Color Emoji", "Segoe UI Emoji";
+}
+
+@layer base {
+  body { @apply bg-slate-50 text-slate-900 antialiased; }
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea {
+    @apply w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-base focus:border-blue-600 focus:outline-2 focus:outline-blue-600/30;
+  }
+  input[type="checkbox"], input[type="radio"] { @apply size-4 accent-blue-700; }
+}
+
+/* Leaflet sets its own font; use the app's (with the Indian-language Noto fonts) so popups show every script. */
+:root .leaflet-container { font-family: inherit; font-size: 0.8125rem; }
+:root .leaflet-popup-content { line-height: 1.45; }

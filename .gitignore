@@ -1,0 +1,42 @@
+# Secrets: never commit these
+.env
+backend/.env
+*.key
+
+# Local data (database, uploads, saved Gemini answers, login signing key)
+data/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Node
+node_modules/
+
+# Editors and systems
+.DS_Store
+Thumbs.db
+
+# Release archives
+*.zip
+# Sensitive files
+.env
+.env.*
+!.env.example
+*.db
+*.sqlite3
+
+# Generated files
+node_modules/
+frontend/dist/
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Local settings
+.vscode/
+data/

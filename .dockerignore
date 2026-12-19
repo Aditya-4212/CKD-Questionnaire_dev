@@ -1,0 +1,14 @@
+# Never send secrets, local data or build leftovers into the image
+**/.env
+data/
+**/__pycache__/
+**/*.pyc
+**/.pytest_cache/
+.venv/
+venv/
+frontend/node_modules/
+frontend/dist/
+.git/
+.github/
+.vscode/
+*.zip

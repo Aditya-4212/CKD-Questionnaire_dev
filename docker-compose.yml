@@ -1,0 +1,47 @@
+# Server deployment: the app + PostgreSQL 16 with PostGIS 3.4.
+#   1. cp deploy.env.example .env     and fill in POSTGRES_PASSWORD and JWT_SECRET
+#   2. cp backend/.env.example backend/.env   and add your GEMINI_API_KEY (and ODK Central settings, if used)
+#   3. docker compose up -d --build
+#   4. docker compose exec app python -m app.cli create-admin admin
+# Then open http://<server>:8000 (put HTTPS in front of it before real data collection; see README).
+name: ckd-uacr
+
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ckd
+      POSTGRES_USER: ckd
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (see deploy.env.example)}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ckd -d ckd"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    build: .
+    image: ckd-uacr-app:22
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - path: backend/.env      # Gemini key, ODK Central settings (optional file)
+        required: false
+    environment:
+      DATABASE_URL: postgresql://ckd:${POSTGRES_PASSWORD}@db:5432/ckd
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env (see deploy.env.example)}
+      CKD_LOGIN_ENABLED: "1"    # a shared server always requires login
+      CKD_FIELD_URL: ${CKD_FIELD_URL:-}   # e.g. https://survey.example.org: shown on field workers' sign-in details
+    volumes:
+      - appdata:/data           # uploaded documents and saved Gemini answers
+    ports:
+      - "${APP_PORT:-8000}:8000"
+
+volumes:
+  pgdata:
+  appdata:

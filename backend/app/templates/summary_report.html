@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}Survey summary report{% endblock %}
+{% block content %}
+<header class="doc">
+  <h1>Survey summary report</h1>
+  <div class="muted">{{ scope }}</div>
+  {% if filters %}<div class="small muted">Filters: {{ filters }}</div>{% endif %}
+</header>
+<div class="tiles">
+  <div class="tile"><b>{{ totals.surveys }}</b>submitted interviews</div>
+  <div class="tile"><b>{{ totals.questions }}</b>questions answered</div>
+  <div class="tile"><b>{{ totals.first_day or "–" }}</b>first interview</div>
+  <div class="tile"><b>{{ totals.last_day or "–" }}</b>latest interview</div>
+  <div class="tile"><b>{{ places.located }}</b>with a GPS location</div>
+</div>
+<div class="note small">Percentages describe the people surveyed. They are not population prevalence estimates. Yes % uses Yes + No as the denominator (Don't know and Not applicable are excluded). 95% CI: Wilson interval of the favourable answer.</div>
+
+<h2>Who was interviewed</h2>
+<table>
+  <thead><tr><th>Breakdown</th><th>Group</th><th class="num">Interviews</th></tr></thead>
+  <tbody>
+  {% for title, counts in breakdowns %}
+    {% for key, n in counts.items() %}
+    <tr><td>{% if loop.first %}{{ title }}{% endif %}</td><td>{{ key | replace("_", " ") | capitalize }}</td><td class="num">{{ n }}</td></tr>
+    {% endfor %}
+  {% endfor %}
+  </tbody>
+</table>
+
+{% if yes_no %}
+<h2>Yes / No questions</h2>
+<table>
+  <thead><tr><th>Code</th><th>Question</th><th class="num">Yes</th><th class="num">No</th><th class="num">Don't know</th><th class="num">Yes %</th><th class="num">Favourable % (95% CI)</th></tr></thead>
+  <tbody>
+  {% for r in yes_no %}
+    <tr><td>{{ r.question_code }}</td><td>{{ r.question }}<div class="small muted">{{ r.variable }} · {{ r.respondent_group }}</div></td>
+      <td class="num">{{ r.yes }}</td><td class="num">{{ r.no }}</td><td class="num">{{ r.dont_know }}</td>
+      <td class="num">{{ pct(r.yes_percent) }}</td>
+      <td class="num">{{ pct(r.favourable_percent) }}{% if r.favourable_ci_low is not none %} ({{ pct(r.favourable_ci_low) }}–{{ pct(r.favourable_ci_high) }}){% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+{% if choices %}
+<h2>Multiple-choice and rating questions</h2>
+<table>
+  <thead><tr><th>Code</th><th>Question</th><th>Answer</th><th class="num">Count</th><th class="num">% of answered</th></tr></thead>
+  <tbody>
+  {% for r in choices %}
+    <tr><td>{{ r.question_code }}</td><td>{{ r.question }}</td><td>{{ r.answer }}</td><td class="num">{{ r.count }}</td><td class="num">{{ pct(r.percent_of_answered) }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+{% if numbers %}
+<h2>Number questions</h2>
+<table>
+  <thead><tr><th>Code</th><th>Question</th><th class="num">n</th><th class="num">Mean</th><th class="num">Median</th><th class="num">Min</th><th class="num">Max</th></tr></thead>
+  <tbody>
+  {% for r in numbers %}
+    <tr><td>{{ r.question_code }}</td><td>{{ r.question }}</td><td class="num">{{ r.n }}</td><td class="num">{{ r.mean }}</td><td class="num">{{ r.median }}</td><td class="num">{{ r.min }}</td><td class="num">{{ r.max }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+<h2>Interview locations</h2>
+{% if places.located %}
+<dl class="facts">
+  <dt>Interviews with a location</dt><dd>{{ places.located }} of {{ places.submitted }}</dd>
+  <dt>Centre of the interviews</dt><dd>{{ places.centre.latitude }}, {{ places.centre.longitude }}</dd>
+  <dt>Farthest from the centre</dt><dd>{{ places.max_distance_from_centre_km }} km</dd>
+  <dt>Median GPS accuracy</dt><dd>{{ places.median_accuracy_m if places.median_accuracy_m is not none else "–" }} m</dd>
+  <dt>Spatial engine</dt><dd>{{ "PostGIS (database)" if places.backend == "postgis" else "Built-in (no PostGIS)" }}</dd>
+</dl>
+{% else %}
+<p class="muted">No interview in this report recorded a location.</p>
+{% endif %}
+{% endblock %}
+{% block footer %}Numbers are computed from submitted interviews only.{% endblock %}
