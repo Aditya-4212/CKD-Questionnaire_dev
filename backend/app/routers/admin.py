@@ -853,6 +853,35 @@ def edit_question(qid: int, body: QuestionIn, db: DB = Depends(get_db)):
     return question_out(q)
 
 
+@router.put("/questionnaires/{qn_id}/questions/{qid}")
+def edit_questionnaire_question(qn_id: int, qid: int, body: QuestionIn, db: DB = Depends(get_db)):
+    """Edit a question from the Publish page. A question already in a published version keeps its answer type and
+    options (collected answers refer to them): changing those saves a new question in its place in this questionnaire,
+    ready to publish as the next version. Either way the question needs approval again."""
+    item = get_or_404(db, Questionnaire, qn_id)
+    q = get_or_404(db, Question, qid)
+    if qid not in (item.question_ids or []):
+        raise HTTPException(404, "This question is not in this questionnaire")
+    check_links(db, body)
+    published = any(x["id"] == q.id for v in db.query(Version).all() for x in v.questions)
+    frozen = (body.response_type != q.response_type or body.variable_id != q.variable_id
+              or (body.options or []) != (q.options or []) or body.language != (q.language or "en"))
+    if published and frozen:
+        new = Question(**body.model_dump(), origin=q.origin, status="draft")
+        db.add(new)
+        db.flush()
+        item.question_ids = [new.id if i == q.id else i for i in item.question_ids]
+        db.commit()
+        db.refresh(new)
+        return {"question": question_out(new), "replaced": q.code}
+    for key, value in body.model_dump().items():
+        setattr(q, key, value)
+    q.status = "draft"  # edited questions must be approved again
+    db.commit()
+    db.refresh(q)
+    return {"question": question_out(q), "replaced": None}
+
+
 @router.post("/questions/status")
 def set_status(body: StatusIn, db: DB = Depends(get_db)):
     items = db.query(Question).filter(Question.id.in_(body.ids)).all()

@@ -1,5 +1,15 @@
 # Changes
 
+## 20 December 2026 (v28): edit questions and their answer options on the Publish page
+
+- **Questions (n): answers and editing** under each questionnaire on the Publish page lists its questions in order,
+  with their answers (Yes / No, or the options). Each has **Edit**, which opens the same editor as Review questions
+  (**+ Add option**, wording, language…), and **Approve** when it needs approval after an edit.
+- **Editing a question that is already published** keeps the published one as it is, because collected answers
+  refer to its options. Changing its answer options saves a new question in its place in this questionnaire (the
+  page says so); approve it and publish the next version. Changing only the wording edits it in place.
+- If the question's variable still needs approval, the editor offers **Approve variable** first.
+
 ## 20 December 2026 (v27): GPS location works (or says why not), and the app fits any screen or zoom level
 
 - **The app uses the whole screen at every size and zoom level.** The researcher screens were held to a 1280-pixel

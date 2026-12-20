@@ -18,7 +18,7 @@ const isPlainYesNo = (options: string[], meta: Json, language: Json) => {
   return clean.length === 2 && ((clean[0] === yes && clean[1] === no) || (clean[0] === "yes" && clean[1] === "no"));
 };
 
-function QuestionForm({ meta, variables, initial, onSave, onCancel, busy }: { meta: Json; variables: Json; initial: Json; onSave: Callback; onCancel: Callback; busy: Json }) {
+export function QuestionForm({ meta, variables, initial, onSave, onCancel, busy }: { meta: Json; variables: Json; initial: Json; onSave: Callback; onCancel: Callback; busy: Json }) {
   const [form, setForm] = useState({ ...initial, options: initial.options || [] });
   // "choices" covers Yes/No and multiple choice: it starts as Yes / No and the researcher can add options.
   const startKind = ["yes_no", "single_choice", undefined, null, ""].includes(initial.response_type) ? "choices" : initial.response_type;

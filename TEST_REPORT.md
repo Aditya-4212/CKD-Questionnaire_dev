@@ -1,18 +1,19 @@
-# Test report — CKD–UACR Research and Field Survey app (v26, updated for v27)
+# Test report — CKD–UACR Research and Field Survey app (v26, updated for v27 and v28)
 
-Tested 20 December 2026, after the v25, v26 and v27 changes. The real flow was not changed for the tests: the app ran as
+Tested 20 December 2026, after the v25 to v28 changes. The real flow was not changed for the tests: the app ran as
 it is deployed (researcher login on), with a fresh database. Earlier reports follow below.
 
 ## Summary
 
 | Check | Result |
 |---|---|
-| Backend tests, SQLite | **107 passed**, 1 skipped (a PostGIS-only check; SQLite has no PostGIS) |
+| Backend tests, SQLite | **110 passed**, 1 skipped (a PostGIS-only check; SQLite has no PostGIS) |
 | Backend tests, PostgreSQL 16 | **106 passed**, 2 not run here: the two PostGIS checks need PostGIS, which would not load on the test machine (v24 gives the same result there). GitHub CI runs them on PostgreSQL + PostGIS |
 | Frontend: TypeScript strict · ESLint · production build | clean · clean · builds |
 | Browser run-through, login on (Chrome; desktop for the administrator, phone size for the field worker and participant) | **13 of 13 steps pass**, no console, page or server errors |
 | Browser check, login off (`CKD_LOGIN_ENABLED=0`) | **3 of 3 pass** |
 | Browser check, interview location (GPS) on a phone-size screen | **3 of 3 pass** |
+| Browser check, editing on the Publish page (v28) | **4 of 4 pass**: questions listed with answers → Edit → + Add option on a published question → saved as a new question in its place → Approve → Publish v2 → v2 link shown |
 | Screen size and zoom: all 14 pages (13 researcher pages and the Field portal) at 7 widths, 360–1920 px, plus zoom 50%, 100%, 150% and 200% screenshots | **0 problems**: nothing cut off, no sideways scrolling; pages fill the screen when zoomed out |
 
 ## Browser run-through, login on
@@ -51,6 +52,10 @@ it is deployed (researcher login on), with a fresh database. Earlier reports fol
 
 ## Backend tests added or changed
 
+- **New (v28), in `test_v25_v26_changes.py`:** editing from the Publish page changes a draft question in place; a
+  published question with new options is replaced by a new question in that questionnaire (the old one and its
+  answers stay as they were) and version 2 carries the options; wording-only edits stay in place; a question from
+  another questionnaire cannot be edited there.
 - **New (v27): `test_v22_location_odk_reports.py::test_rough_laptop_location_is_kept`.** A city-level reading
   (± 150 km) is saved instead of refused.
 

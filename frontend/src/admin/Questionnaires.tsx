@@ -3,6 +3,7 @@ import type { Callback, Json, PageProps } from "../types";
 import { del, download, post, put } from "../shared/api";
 import { AnswerPreview, Badge, Button, Card, copyText, Empty, Field, LanguageTag, Loading, Menu, Modal, Notice, PageHeader, safeFileName, useAction, useData } from "../shared/ui";
 import { go } from "../shared/nav";
+import { QuestionForm } from "./Questions";
 
 const ISSUE_TEXT: Record<string, Json> = {
   variable_not_approved: "variable not approved",
@@ -125,6 +126,65 @@ function PublishDialog({ qn, onDone, onCancel }: { qn: Json; onDone: Callback; o
   );
 }
 
+/** The questionnaire's questions with their answers, each with Edit (and Approve when it needs approval). */
+function QuestionList({ questions, busy, onEdit, onApprove }: { questions: Json[]; busy: Json; onEdit: Callback; onApprove: Callback }) {
+  if (!questions.length) return null;
+  return (
+    <details className="mt-3 rounded-lg border border-slate-200 text-sm">
+      <summary className="cursor-pointer px-3 py-2 font-medium text-slate-700">Questions ({questions.length}): answers and editing</summary>
+      <ol className="divide-y divide-slate-100 border-t border-slate-100">
+        {questions.map((x: Json, i: number) => (
+          <li key={x.id} className="flex flex-wrap items-start gap-2 px-3 py-2">
+            <b className="w-6 shrink-0 text-right text-slate-500">{i + 1}.</b>
+            <span className="min-w-0 flex-1">
+              <span lang={x.language} className="block">{x.text}</span>
+              <span className="mt-1 flex flex-wrap items-center gap-1 text-xs">
+                {x.response_type === "yes_no" ? ["Yes", "No"].map((o) => <span key={o} className="rounded border border-slate-200 px-1.5">{o}</span>)
+                  : (x.options || []).map((o: Json, n: number) => <span key={n} className="rounded border border-slate-200 px-1.5">{x.response_type === "scale" ? `${n + 1} · ` : ""}{o}</span>)}
+                {x.response_type === "number" && <span className="rounded border border-slate-200 px-1.5">Number</span>}
+                {x.status !== "approved" && <Badge value={x.status} label={x.status === "draft" ? "needs approval" : x.status} />}
+              </span>
+            </span>
+            <span className="flex shrink-0 gap-1.5">
+              <Button kind="plain" className="!px-2 !py-0.5 text-xs" onClick={() => onEdit(x)}>Edit</Button>
+              {x.status === "draft" && <Button className="!px-2 !py-0.5 text-xs" busy={busy === `ap${x.id}`} onClick={() => onApprove(x)}>Approve</Button>}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
+/** Edit one question from the Publish page, with the same form as Review questions. */
+function EditQuestion({ qn, question, meta, onDone, onClose }: { qn: Json; question: Json; meta: Json; onDone: Callback; onClose: Callback }) {
+  const variables = useData("/admin/variables");
+  const { message, busy, run } = useAction();
+  if (!variables.data) return <Modal title="Edit question" onClose={onClose}><Loading error={variables.error} /></Modal>;
+  const variable = variables.data.find((v: Json) => v.id === question.variable_id);
+  const approved = variables.data.filter((v: Json) => v.status === "approved");
+  return (
+    <Modal title={`Edit ${question.code}`} onClose={onClose} wide>
+      <div className="space-y-3 p-4">
+        <Notice message={message} />
+        {variable && variable.status !== "approved" ? (
+          <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            <p>The variable <b className="break-all">{variable.name}</b> that this question measures needs approval before the question can be edited.</p>
+            <Button className="mt-2 !py-1 text-xs" busy={busy === "var"} onClick={() => run("var", async () => {
+              await put(`/admin/variables/${variable.id}`, { ...variable, status: "approved" }); await variables.reload(); })}>Approve variable</Button>
+          </div>
+        ) : (
+          <QuestionForm meta={meta} variables={approved} initial={question} busy={busy === "save"} onCancel={onClose}
+            onSave={(body: Json) => run("save", async () => {
+              const r = await put<Json>(`/admin/questionnaires/${qn.id}/questions/${question.id}`, body);
+              await onDone(r);
+            })} />
+        )}
+      </div>
+    </Modal>
+  );
+}
+
 /** The participant link of the live version, under the questionnaire's name: copy it or open it. */
 function ShareLink({ q, live, busy, onMake, onCopy }: { q: Json; live: Json; busy: Json; onMake: Callback; onCopy: Callback }) {
   const link = q.share_link;
@@ -178,6 +238,7 @@ export default function Questionnaires({ meta, onChange = () => {} }: PageProps)
   const [publishing, setPublishing] = useState<Json>(null);
   const [preview, setPreview] = useState<Json>(null);
   const [show, setShow] = useState("all");
+  const [editing, setEditing] = useState<Json>(null);
   if (!list.data || !questions.data) return <Loading error={list.error || questions.error} />;
 
   const blank = { title: "", respondent_group: "patient" in meta.groups ? "patient" : "doctor", language: "en", consent_text: meta.default_consent, question_ids: [] };
@@ -206,6 +267,17 @@ export default function Questionnaires({ meta, onChange = () => {} }: PageProps)
   const remove = (qn: Json) => confirm(`Delete the draft “${qn.title}”? Its questions stay in Review questions.`) &&
     run(`del${qn.id}`, async () => { await del(`/admin/questionnaires/${qn.id}`); await reload(); }, "Draft deleted.");
   const draftQuestions = (q: Json) => q.question_ids.map((id: Json) => byId.get(id)).filter(Boolean);
+  const approveQuestion = (x: Json) => run(`ap${x.id}`, async () => {
+    await post("/admin/questions/status", { ids: [x.id], status: "approved", approve_variables: true });
+    await reload();
+  }, "Question approved.");
+  const edited = async (qn: Json, r: Json) => {
+    setEditing(null);
+    await reload();
+    run("edited", async () => {}, r.replaced
+      ? `${r.replaced} is already in a published version, so your changes were saved as a new question, ${r.question.code}, in its place. Approve it, then publish the next version.`
+      : `${r.question.code} saved. Approve it${qn.versions.length ? ", then publish the next version" : " before publishing"}.`);
+  };
   const counts: Record<string, Json> = { all: list.data.length, draft: list.data.filter((q: Json) => !q.versions.length).length,
     live: list.data.filter((q: Json) => q.versions.length).length, changed: list.data.filter((q: Json) => q.versions.length && q.changed).length };
   const shown = list.data.filter((q: Json) => show === "all" || (show === "draft" ? !q.versions.length : show === "live" ? q.versions.length : q.versions.length && q.changed));
@@ -216,6 +288,8 @@ export default function Questionnaires({ meta, onChange = () => {} }: PageProps)
         Check, download and publish questionnaires. Publishing freezes a version that field workers and participants can answer.
       </PageHeader>
       {preview && <Preview {...preview} onClose={() => setPreview(null)} />}
+      {editing && <EditQuestion qn={editing.qn} question={editing.question} meta={meta} onClose={() => setEditing(null)}
+        onDone={(r: Json) => edited(editing.qn, r)} />}
       {publishing && <PublishDialog qn={publishing} onCancel={() => setPublishing(null)}
         onDone={async (n: Json) => { setPublishing(null); await reload(); run("ok", async () => {}, `Version ${n} published. Share it with a link or field workers.`); }} />}
       {message && <div className="sticky top-14 z-20"><Notice message={message} /></div>}
@@ -298,6 +372,8 @@ export default function Questionnaires({ meta, onChange = () => {} }: PageProps)
                 )}
               </div>
             </div>
+            <QuestionList questions={draftQuestions(q)} busy={busy} onApprove={approveQuestion}
+              onEdit={(x: Json) => setEditing({ qn: q, question: x })} />
             <Readiness qn={q} busy={busy === `rm${q.id}`} onRemoveRejected={() => removeRejected(q)} />
             {live && (
               <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm">

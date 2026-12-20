@@ -160,3 +160,49 @@ def test_draft_has_no_link(c, var_id):
                                                        "consent_text": config.DEFAULT_CONSENT, "question_ids": [q["id"]]}))
     listed = next(x for x in ok(c.get("/api/admin/questionnaires")) if x["id"] == qn["id"])
     assert listed["share_link"] is None and listed["versions"] == []
+
+
+# --- Edit a question from the Publish page (v28) ------------------------------------------------------------
+
+def body_of(q, **changes):
+    keep = {k: q[k] for k in ("text", "text_en", "language", "variable_id", "respondent_group", "evidence_id", "purpose",
+                              "response_type", "options", "allow_dont_know", "allow_na")}
+    return {**keep, **changes}
+
+
+def test_publish_page_edit_of_a_draft_questionnaire(c, var_id):
+    q = question(c, var_id, "Was your urine test done at a government place (v28 draft)?")
+    qn = ok(c.post("/api/admin/questionnaires", json={"title": "V28 draft edit", "respondent_group": "ckd_patient",
+                                                       "consent_text": config.DEFAULT_CONSENT, "question_ids": [q["id"]]}))
+    r = ok(c.put(f"/api/admin/questionnaires/{qn['id']}/questions/{q['id']}",
+                 json=body_of(q, response_type="single_choice", options=["Yes", "No", "Applied, waiting"])))
+    assert r["replaced"] is None and r["question"]["id"] == q["id"]  # not published yet: edited in place
+    assert r["question"]["options"] == ["Yes", "No", "Applied, waiting"] and r["question"]["status"] == "draft"
+
+
+def test_publish_page_edit_of_a_published_question_makes_a_new_one(c, var_id):
+    q = question(c, var_id, "Was your urine test done at a government place (v28 live)?")
+    qn = publish(c, [q["id"]], "V28 live edit")
+    r = ok(c.put(f"/api/admin/questionnaires/{qn['id']}/questions/{q['id']}",
+                 json=body_of(q, response_type="single_choice", options=PLACES)))
+    new = r["question"]
+    assert r["replaced"] == q["code"] and new["id"] != q["id"] and new["options"] == PLACES and new["status"] == "draft"
+    listed = next(x for x in ok(c.get("/api/admin/questionnaires")) if x["id"] == qn["id"])
+    assert listed["question_ids"] == [new["id"]] and listed["changed"]  # ready to publish as version 2
+    old = next(x for x in ok(c.get("/api/admin/questions")) if x["id"] == q["id"])
+    assert old["response_type"] == "yes_no" and old["options"] == []  # answers already collected keep their meaning
+    # wording only: the published question itself is edited (no new question)
+    ok(c.post("/api/admin/questions/status", json={"ids": [new["id"]], "status": "approved"}))
+    v2 = ok(c.post(f"/api/admin/questionnaires/{qn['id']}/publish", json={"approved_by": "Dr Test"}))
+    assert v2["versions"][-1]["questions"][0]["options"] == PLACES and v2["share_link"]["version"] == 2
+    r = ok(c.put(f"/api/admin/questionnaires/{qn['id']}/questions/{new['id']}",
+                 json=body_of(new, text="Where was your urine test done (v28 live, reworded)?")))
+    assert r["replaced"] is None and r["question"]["id"] == new["id"]
+
+
+def test_publish_page_edit_only_for_questions_in_that_questionnaire(c, var_id):
+    a = question(c, var_id, "Did you get your urine test result on paper (v28 a)?")
+    b = question(c, var_id, "Did you get your urine test result by phone (v28 b)?")
+    qn = ok(c.post("/api/admin/questionnaires", json={"title": "V28 other", "respondent_group": "ckd_patient",
+                                                       "consent_text": config.DEFAULT_CONSENT, "question_ids": [a["id"]]}))
+    assert c.put(f"/api/admin/questionnaires/{qn['id']}/questions/{b['id']}", json=body_of(b)).status_code == 404
