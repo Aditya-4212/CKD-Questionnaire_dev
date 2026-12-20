@@ -15,8 +15,7 @@ import Responses from "./Responses";
 import Analysis from "./Analysis";
 // Loaded only when opened: the map library is large and field workers never need it.
 const MapPage = lazy(() => import("./MapPage"));
-import Processing from "./Processing";
-import History from "./History";
+import Activity from "./Activity";
 import Studies from "../studio/Studio";
 
 // Grouped by workflow stage. The number after a label is how many things on that page need attention.
@@ -33,7 +32,6 @@ const GROUPS: [group: string, items: Item[]][] = [
   ]],
   ["Review", [
     ["questions", "Review questions", Questions, (d) => d.questions_blocked],
-    ["history", "Generation history", History],
   ]],
   ["Publish", [["questionnaires", "Publish", Questionnaires, (d) => d.questionnaires_ready]]],
   ["Collect", [
@@ -41,7 +39,7 @@ const GROUPS: [group: string, items: Item[]][] = [
     ["responses", "Responses", Responses, (d) => d.surveys_draft],
   ]],
   ["Results", [["analysis", "Analysis & export", Analysis], ["map", "Interview map", MapPage]]],
-  ["Behind the scenes", [["processing", "Processing steps", Processing, (d) => d.runs_running]]],
+  ["Behind the scenes", [["processing", "Processing & history", Activity, (d) => d.runs_running]]],
 ];
 const PAGES: Record<string, { label: string; Page: Page; count?: (d: Counts) => number }> = Object.fromEntries(GROUPS.flatMap(([, items]) => items.map(([key, label, Page, count]) => [key, { label, Page, count }])));
 
@@ -53,6 +51,8 @@ const parseHash = () => {
   const [name, id, step] = path.split("/");
   if (name === "study" && id) return { page: "studies", params: { ...params, study: id, step } };
   if (name === "new") return { page: "studies", params: { ...params, new: "1" } };
+  // Generation history is a tab of "Processing & history" (old #history links still work).
+  if (name === "history") return { page: "processing", params: { ...params, tab: "history" } };
   return { page: PAGES[name] ? name : "dashboard", params };
 };
 

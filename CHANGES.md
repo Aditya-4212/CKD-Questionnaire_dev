@@ -1,5 +1,25 @@
 # Changes
 
+## 20 December 2026 (v29): OCR for scanned PDFs, and repeated features removed
+
+- **Scanned PDFs are read with OCR while uploading.** Pages with little or no selectable text (scans, photos of
+  pages) are read with Tesseract in English, Telugu, Hindi, Kannada, Odia, Tamil, Bengali and Nepali, as one more step
+  of the normal upload (shown on Processing steps). Nothing else about uploading changes. A **Read scanned pages
+  (OCR)** tick box beside **Upload documents** (Dashboard) and **Choose PDFs** (Documents) switches it off; the
+  browser remembers the choice. Documents and Studies both use it.
+- **Read scanned pages with OCR** in a document's **More** menu reads a scan that was uploaded before, or with OCR
+  off, without uploading it again.
+- The Docker image installs Tesseract, so OCR works on Railway. Without Tesseract (e.g. `python run.py` on a computer
+  where it is not installed) uploads work as before, and the tick box says OCR is not installed.
+- OCR of English pages is accurate; OCR of Indian-language scans is less accurate. Quotes are still checked word
+  for word against the page text, so a badly read line cannot become "evidence".
+- **One page for the AI's work:** "Generation history" is now a tab of **Processing & history** (with "Processing
+  steps"). Nothing in either was removed; old `#history` links open the tab.
+- **One Preview button** per questionnaire on the Publish page: it shows the live version, or the draft when it has
+  changes not yet published. ("Preview v1" in the green box is gone.)
+- **Dashboard:** "Open field survey" is removed (the sidebar's Field survey portal does the same).
+- GitHub CI installs Tesseract so the OCR tests run there too.
+
 ## 20 December 2026 (v28): edit questions and their answer options on the Publish page
 
 - **Questions (n): answers and editing** under each questionnaire on the Publish page lists its questions in order,

@@ -3,10 +3,11 @@ import type { PageProps } from "../types";
 import { post } from "../shared/api";
 import { handOff } from "../shared/handoff";
 import { Button, Card, Loading, Notice, PageHeader, useAction, useData } from "../shared/ui";
+import { OcrOption } from "../shared/OcrOption";
 
 const FLOW = ["Upload documents", "Generate questions", "Review", "Publish", "Collect & analyse"];
 
-export default function Dashboard({ onOpenField }: Pick<PageProps, "onOpenField">) {
+export default function Dashboard({ meta }: Pick<PageProps, "meta">) {
   const { data, error } = useData("/admin/dashboard");
   const { message, busy, run } = useAction();
   const [models, setModels] = useState<string[]>([]);
@@ -41,10 +42,10 @@ export default function Dashboard({ onOpenField }: Pick<PageProps, "onOpenField"
             </li>
           ))}
         </ol>
-        <div className="mt-5 flex flex-wrap gap-2">
+        <div className="mt-5 flex flex-wrap items-center gap-4">
           <input ref={input} type="file" accept="application/pdf" multiple hidden onChange={(e) => { upload(Array.from(e.target.files || [])); e.target.value = ""; }} />
           <Button className="!px-4 !py-2.5" onClick={() => input.current?.click()}>Upload documents</Button>
-          {onOpenField && <Button kind="plain" className="!px-4 !py-2.5" onClick={onOpenField}>Open field survey</Button>}
+          <OcrOption meta={meta} />
         </div>
         <p className="mt-2 text-xs text-slate-500">PDF guidelines or papers. After uploading you are taken to Documents, where each file is read step by step.</p>
       </Card>

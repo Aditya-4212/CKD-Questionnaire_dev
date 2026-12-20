@@ -10,6 +10,14 @@ import { useSyncExternalStore } from "react";
 import { post, uploadWithProgress } from "./api";
 import type { Json } from "../types";
 
+// Scanned PDF pages are read with OCR while uploading, unless switched off (remembered on this browser).
+let ocr = (() => { try { return localStorage.getItem("ckd_ocr") !== "0"; } catch { return true; } })();
+export const getOcr = (): boolean => ocr;
+export function setOcr(on: boolean): void {
+  ocr = on;
+  try { localStorage.setItem("ckd_ocr", on ? "1" : "0"); } catch { /* storage blocked: kept for this visit */ }
+}
+
 export type UploadState = "waiting" | "sending" | "reading" | "done" | "failed";
 
 export interface Upload {
@@ -88,7 +96,7 @@ async function drain() {
         continue;
       }
       updateUpload(next.key, { state: "sending" });
-      const job = uploadWithProgress<Json[]>("/admin/documents", "files", file,
+      const job = uploadWithProgress<Json[]>(ocr ? "/admin/documents" : "/admin/documents?ocr=false", "files", file,
         (p) => updateUpload(next.key, p >= 1 ? { state: "reading", progress: 1 } : { progress: p }));
       cancels.set(next.key, job.cancel);
       try {

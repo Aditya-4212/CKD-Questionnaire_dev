@@ -1,19 +1,21 @@
-# Test report — CKD–UACR Research and Field Survey app (v26, updated for v27 and v28)
+# Test report — CKD–UACR Research and Field Survey app (v26, updated for v27 to v29)
 
-Tested 20 December 2026, after the v25 to v28 changes. The real flow was not changed for the tests: the app ran as
+Tested 20 December 2026, after the v25 to v29 changes. The real flow was not changed for the tests: the app ran as
 it is deployed (researcher login on), with a fresh database. Earlier reports follow below.
 
 ## Summary
 
 | Check | Result |
 |---|---|
-| Backend tests, SQLite | **110 passed**, 1 skipped (a PostGIS-only check; SQLite has no PostGIS) |
+| Backend tests, SQLite, with Tesseract OCR installed | **115 passed**, 1 skipped (a PostGIS-only check; SQLite has no PostGIS) |
+| Backend tests, SQLite, without Tesseract | **113 passed**, 3 skipped (PostGIS check, and the two OCR-reading tests) |
 | Backend tests, PostgreSQL 16 | **106 passed**, 2 not run here: the two PostGIS checks need PostGIS, which would not load on the test machine (v24 gives the same result there). GitHub CI runs them on PostgreSQL + PostGIS |
 | Frontend: TypeScript strict · ESLint · production build | clean · clean · builds |
 | Browser run-through, login on (Chrome; desktop for the administrator, phone size for the field worker and participant) | **13 of 13 steps pass**, no console, page or server errors |
 | Browser check, login off (`CKD_LOGIN_ENABLED=0`) | **3 of 3 pass** |
 | Browser check, interview location (GPS) on a phone-size screen | **3 of 3 pass** |
 | Browser check, editing on the Publish page (v28) | **4 of 4 pass**: questions listed with answers → Edit → + Add option on a published question → saved as a new question in its place → Approve → Publish v2 → v2 link shown |
+| Browser check, v29 clean-up and OCR | **4 of 4 pass**: Dashboard has Upload documents with the OCR tick box (Open field survey gone) → a 3-page scanned PDF uploaded from the Dashboard is read with OCR and ready → one "Processing & history" page with both tabs, OCR step shown, old #history link works → one Preview button |
 | Screen size and zoom: all 14 pages (13 researcher pages and the Field portal) at 7 widths, 360–1920 px, plus zoom 50%, 100%, 150% and 200% screenshots | **0 problems**: nothing cut off, no sideways scrolling; pages fill the screen when zoomed out |
 
 ## Browser run-through, login on
@@ -52,6 +54,11 @@ it is deployed (researcher login on), with a fresh database. Earlier reports fol
 
 ## Backend tests added or changed
 
+- **New (v29): `test_v29_ocr.py` (5 tests).** The app info says whether OCR is installed. A scanned PDF is read with
+  OCR while uploading, well enough for the word-for-word quote check, and the step is recorded. With OCR off it is
+  marked "needs OCR" and **Read scanned pages with OCR** fixes it later. Without Tesseract, uploads work as before.
+  A normal PDF is never sent to OCR. `test_processing_steps` expects the OCR step for its nearly empty page when
+  Tesseract is installed.
 - **New (v28), in `test_v25_v26_changes.py`:** editing from the Publish page changes a draft question in place; a
   published question with new options is replaced by a new question in that questionnaire (the old one and its
   answers stay as they were) and version 2 carries the options; wording-only edits stay in place; a question from

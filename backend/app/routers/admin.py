@@ -89,7 +89,9 @@ def meta(db: DB = Depends(get_db)):
                           for code, v in i18n.LANGUAGES.items()},
             "ui": {code: i18n.ui(code) for code in i18n.LANGUAGE_CODES},  # respondent-screen words, for previews
             "domains": [{"id": d.id, "name": d.name} for d in db.query(Domain).order_by(Domain.id)],
-            "field_login_required": config.field_login_required()}
+            "field_login_required": config.field_login_required(),
+            # OCR for scanned PDFs: switched on when Tesseract is installed (it is in the Docker image).
+            "ocr": {"available": pdf.ocr_available(), "languages": pdf.ocr_language_names()}}
 
 
 class DomainIn(BaseModel):
@@ -141,7 +143,7 @@ def ingest(db: DB, data: bytes, filename: str) -> tuple[str, str]:
     return ingest_file(db, Path(tmp.name), filename, hashlib.sha256(data).hexdigest())
 
 
-def ingest_file(db: DB, tmp: Path, filename: str, digest: str) -> tuple[str, str]:
+def ingest_file(db: DB, tmp: Path, filename: str, digest: str, ocr: bool = True) -> tuple[str, str]:
     """Ingest a PDF already written to a temporary file in UPLOAD_DIR (moved into place, or deleted).
 
     Working from a file on disk rather than from memory lets large PDFs (hundreds of MB) be uploaded.
@@ -179,6 +181,25 @@ def ingest_file(db: DB, tmp: Path, filename: str, digest: str) -> tuple[str, str
                              ["Printed number from the PDF's page labels", from_labels],
                              ["Printed number found in the header/footer", from_text],
                              ["No printed number found", sum(1 for _, label in pages if not label)]])
+        scanned = [i for i, (text, _) in enumerate(pages, 1) if len(text.strip()) < pdf.OCR_MIN_CHARS]
+        if scanned and ocr and pdf.ocr_available():
+            reading = t.start("Read scanned pages with OCR",
+                              f"{len(scanned)} page(s) have little or no selectable text. Tesseract reads the page images "
+                              f"({', '.join(pdf.ocr_language_names())}).")
+            found = pdf.ocr_pages(tmp, scanned)
+            read = 0
+            for n, text in found.items():
+                if len(text.strip()) > len(pages[n - 1][0].strip()):
+                    label = pages[n - 1][1] or pdf.guess_printed_page(text)
+                    pages[n - 1] = (text, label)
+                    read += 1
+            texts = [text for text, _ in pages]
+            t.finish_step(reading, summary=f"{read} of {len(scanned)} scanned page(s) now have text.",
+                          stats=[["Scanned pages", len(scanned)], ["Read with OCR", read],
+                                 ["Languages", ", ".join(pdf.ocr_language_names())]])
+        elif scanned and ocr and sum(len(text.strip()) for text, _ in pages) < pdf.OCR_MIN_CHARS * max(len(pages), 1):
+            t.step("Read scanned pages with OCR", f"{len(scanned)} page(s) look scanned, but OCR (Tesseract) is not "
+                   "installed on this computer, so they stay without text.", status="error")
         os.chmod(tmp, 0o644)  # temporary files are private; stored copies are ordinary files
         os.replace(tmp, config.UPLOAD_DIR / f"{digest}.pdf")
     finally:
@@ -192,9 +213,11 @@ def ingest_file(db: DB, tmp: Path, filename: str, digest: str) -> tuple[str, str
     average = sum(len(x.strip()) for x in texts) / max(len(texts), 1)
     if sum(len(x.strip()) for x in texts) < 50 * max(len(texts), 1):
         doc.status = "needs_ocr"
-        doc.message = "Little or no text found (probably a scan). Run OCR on it, then upload again."
+        doc.message = ("Little or no text found, even after OCR. Check the scan quality, or upload a searchable PDF."
+                       if ocr and pdf.ocr_available() else
+                       "Little or no text found (probably a scan). Upload it with OCR switched on, or upload a searchable PDF.")
     t.step("Check for scanned pages", f"About {average:,.0f} characters per page: "
-           + ("too little text, probably a scan. Run OCR and upload again." if doc.status == "needs_ocr"
+           + ("too little text, probably a scan." if doc.status == "needs_ocr"
               else "the text is selectable, ready to use."),
            status="error" if doc.status == "needs_ocr" else "done",
            stats=[["Average characters per page", f"{average:,.0f}"], ["Needed for normal text", "50 or more"]])
@@ -228,11 +251,44 @@ def save_upload(src, limit: int) -> tuple[Path | None, str]:
     return Path(tmp.name), digest.hexdigest()
 
 
-def ingest_stream(db: DB, src, filename: str) -> tuple[str, str]:
+def ingest_stream(db: DB, src, filename: str, ocr: bool = True) -> tuple[str, str]:
     path, digest = save_upload(src, config.MAX_UPLOAD_MB * 1024 * 1024)
     if path is None:
         return "failed", f"larger than {config.MAX_UPLOAD_MB} MB"
-    return ingest_file(db, path, filename, digest)
+    return ingest_file(db, path, filename, digest, ocr)
+
+
+@router.post("/documents/{doc_id}/ocr")
+def read_with_ocr(doc_id: int, db: DB = Depends(get_db)):
+    """Read the scanned pages of a stored PDF again with OCR (for PDFs uploaded without it)."""
+    doc = get_or_404(db, Document, doc_id)
+    stored = config.UPLOAD_DIR / f"{doc.sha256}.pdf"
+    if not stored.exists():
+        raise HTTPException(400, "Only PDFs can be read with OCR")
+    if not pdf.ocr_available():
+        raise HTTPException(400, "OCR (Tesseract) is not installed on this computer")
+    t = tracing.Trace("upload", document=doc)
+    scanned = [p for p in doc.pages if len((p.text or "").strip()) < pdf.OCR_MIN_CHARS]
+    reading = t.start("Read scanned pages with OCR", f"{len(scanned)} page(s) have little or no text.")
+    found = pdf.ocr_pages(stored, [p.number for p in scanned])
+    read = 0
+    for p in scanned:
+        text = found.get(p.number, "")
+        if len(text.strip()) > len((p.text or "").strip()):
+            p.text, p.relevance = text, pdf.relevance(text)
+            p.printed_label = p.printed_label or pdf.guess_printed_page(text)
+            read += 1
+    t.finish_step(reading, summary=f"{read} of {len(scanned)} scanned page(s) now have text.")
+    total = sum(len((p.text or "").strip()) for p in doc.pages)
+    if doc.status == "needs_ocr" and total >= pdf.OCR_MIN_CHARS * max(len(doc.pages), 1):
+        doc.status, doc.message = "extracted", f"Scanned pages read with OCR ({read} page(s))."
+    db.commit()
+    if doc.status == "needs_ocr":
+        t.fail("Still too little text after OCR. Check the scan quality, or upload a searchable PDF.", status="error")
+        raise HTTPException(400, f"{read} page(s) read, but there is still too little text. Check the scan quality, "
+                                 "or upload a searchable PDF.")
+    t.done(f"{read} scanned page(s) read with OCR.")
+    return {"read": read, "scanned": len(scanned), "status": doc.status}
 
 
 @router.get("/documents")
@@ -241,10 +297,11 @@ def documents(db: DB = Depends(get_db)):
 
 
 @router.post("/documents")
-def upload(files: list[UploadFile] = File(...), db: DB = Depends(get_db)):
+def upload(files: list[UploadFile] = File(...), ocr: bool = True, db: DB = Depends(get_db)):
+    """Upload PDFs. Scanned pages are read with OCR unless ?ocr=false."""
     results = []
     for f in files:
-        outcome, note = ingest_stream(db, f.file, f.filename or "document.pdf")
+        outcome, note = ingest_stream(db, f.file, f.filename or "document.pdf", ocr)
         results.append({"filename": f.filename, "outcome": outcome, "note": note})
     return results
 

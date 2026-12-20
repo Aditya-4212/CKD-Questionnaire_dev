@@ -89,7 +89,7 @@ Node.js 20.19+ or 22.12+ is required for this one-time build. After the build, s
 
 The Documents page now has a direct **Generate patient questionnaire** action for each uploaded PDF. It uses the document's readable CKD/UACR-relevant pages and asks Gemini to draft questions for **CKD patients**, not doctors or administrators. Each generated question must cite an exact source quote and page from that uploaded document; the backend verifies the quote against the extracted page text and discards unverified suggestions. The generated questionnaire and its questions remain drafts. Review the wording and evidence in **Questions**, approve or reject each question, then publish the questionnaire. AI-created measurement variables are internal analysis fields; they do not mean the questions are clinically validated. A qualified research/clinical reviewer and the relevant ethics approval are still required before real data collection.
 
-If the uploaded PDF is scanned and contains no selectable text, OCR it and upload a searchable PDF first. If the source does not support patient-answerable questions, the generator should return an explanatory error rather than inventing questions.
+If the uploaded PDF is scanned and contains no selectable text, the app reads it with OCR (Tesseract) while uploading, when Tesseract is installed (it is in the Docker image; on your own computer install `tesseract-ocr` and its language packs). The **Read scanned pages (OCR)** tick box beside the upload buttons switches this off. If the source does not support patient-answerable questions, the generator should return an explanatory error rather than inventing questions.
 
 ## Every generated question is kept: Generation history
 

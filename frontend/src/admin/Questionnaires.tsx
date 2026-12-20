@@ -351,8 +351,12 @@ export default function Questionnaires({ meta, onChange = () => {} }: PageProps)
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button kind="plain" disabled={!n} onClick={() => setPreview({ title: q.title, group: meta.groups[q.respondent_group],
-                  consent: q.consent_text, language: q.language, words: meta.ui?.[q.language], questions: draftQuestions(q) })}>Preview</Button>
+                {/* One Preview: the live version, or the draft when it has changes not yet published. */}
+                <Button kind="plain" disabled={!n} onClick={() => setPreview(live && !q.changed
+                  ? { title: `${live.title} v${live.number}`, group: meta.groups[q.respondent_group], consent: live.consent_text,
+                      language: live.language, words: meta.ui?.[live.language], questions: live.questions }
+                  : { title: live ? `${q.title} (draft, not yet published)` : q.title, group: meta.groups[q.respondent_group],
+                      consent: q.consent_text, language: q.language, words: meta.ui?.[q.language], questions: draftQuestions(q) })}>Preview</Button>
                 <Menu label="Download" items={[
                   { label: "Form as PDF (current draft)", disabled: !n, onClick: () => get(`pdf${q.id}`, `/admin/questionnaires/${q.id}/form.pdf`, fileName(q.title, "draft", "pdf")) },
                   { label: "Form as Word (current draft)", disabled: !n, onClick: () => get(`doc${q.id}`, `/admin/questionnaires/${q.id}/form.docx`, fileName(q.title, "draft", "docx")) },
@@ -382,8 +386,6 @@ export default function Questionnaires({ meta, onChange = () => {} }: PageProps)
                   {!live.reviewed && <span className="ml-2 rounded-full bg-amber-100 px-2 text-xs font-semibold text-amber-900">not fully reviewed</span>}
                 </span>
                 <Button className="!py-1.5 text-sm" onClick={() => go("fieldwork", { version: live.id })}>Share link · field workers →</Button>
-                <Button kind="plain" className="!py-1.5 text-sm" onClick={() => setPreview({ title: `${live.title} v${live.number}`, group: meta.groups[q.respondent_group],
-                  consent: live.consent_text, language: live.language, words: meta.ui?.[live.language], questions: live.questions })}>Preview v{live.number}</Button>
               </div>
             )}
             {q.versions.length > 1 && (

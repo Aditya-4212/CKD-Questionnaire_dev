@@ -1,5 +1,8 @@
 """PDF text extraction, keyword relevance and quote verification."""
+import functools
 import re
+import shutil
+import subprocess
 import unicodedata
 
 import pymupdf
@@ -45,6 +48,53 @@ def extract_pages_with_labels(data: "bytes | Path") -> list[tuple[str, str]]:
                 label = ""
             out.append((text, label[:20] or guess_printed_page(text)))
         return out
+
+
+# ---------- OCR for scanned pages (Tesseract, if installed) ----------
+# English plus the seven Indian languages the app writes questionnaires in. Tesseract reads them all at once.
+OCR_LANGUAGES = ["eng", "tel", "hin", "kan", "ori", "tam", "ben", "nep"]
+OCR_MIN_CHARS = 50  # a page with less selectable text than this is treated as scanned
+
+
+@functools.lru_cache(maxsize=1)
+def _tesseract() -> tuple[str, tuple[str, ...]]:
+    """(tessdata folder, installed languages we use), or ("", ()) when Tesseract is not installed."""
+    if not shutil.which("tesseract"):
+        return "", ()
+    try:
+        out = subprocess.run(["tesseract", "--list-langs"], capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return "", ()
+    text = out.stdout + out.stderr
+    folder = re.search(r'"(.+?)"', text)
+    have = {line.strip() for line in text.splitlines()[1:]}
+    langs = tuple(code for code in OCR_LANGUAGES if code in have)
+    return (folder.group(1) if folder else ""), langs
+
+
+def ocr_available() -> bool:
+    return bool(_tesseract()[1])
+
+
+def ocr_language_names() -> list[str]:
+    return list(_tesseract()[1])
+
+
+def ocr_pages(source: "bytes | Path", numbers: list[int]) -> dict[int, str]:
+    """Read the given pages (numbered from 1) with OCR. Pages that fail are left out."""
+    tessdata, langs = _tesseract()
+    out: dict[int, str] = {}
+    if not langs:
+        return out
+    with _open(source) as doc:
+        for n in numbers:
+            page = doc[n - 1]  # keep a reference: the OCR text page belongs to it
+            try:
+                textpage = page.get_textpage_ocr(language="+".join(langs), dpi=200, full=True, tessdata=tessdata or None)
+                out[n] = page.get_text("text", textpage=textpage, sort=True)
+            except Exception:  # noqa: BLE001 - one unreadable page must not stop the others
+                continue
+    return out
 
 
 _PAGE_NO = re.compile(r"(?:page\s*)?(\d{1,4}|[ivxlc]{1,7})(?:\s*(?:of|/)\s*\d{1,4})?", re.IGNORECASE)

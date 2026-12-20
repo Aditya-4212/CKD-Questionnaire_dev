@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Callback, Json, PageProps } from "../types";
 import { api, del, download, openPdf, patch, post } from "../shared/api";
 import { cancelUpload, clearUploads, dismissResult, generateFrom, startUploads, uploadReport, useJobs } from "../shared/jobs";
+import { OcrOption } from "../shared/OcrOption";
 import { go } from "../shared/nav";
 import { takeFiles } from "../shared/handoff";
 import { Badge, Button, Card, Empty, EvidenceBox, Field, Loading, Menu, Notice, PageCheck, PageHeader, useAction, useData } from "../shared/ui";
@@ -209,6 +210,7 @@ export default function Documents({ meta, onChange = () => {} }: PageProps) {
         className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-dashed px-4 py-4 ${drag ? "border-blue-600 bg-blue-50" : "border-slate-300 bg-white"}`}>
         <span className="text-sm text-slate-600">Drag PDFs here, or</span>
         <span className="flex flex-wrap items-center gap-3">
+          <OcrOption meta={meta} />
           <button type="button" className="text-sm text-slate-500 hover:underline" onClick={() => setFolderOpen(!folderOpen)}>Import a folder</button>
           <Button onClick={() => input.current.click()} busy={uploads.some((u) => ["waiting", "sending"].includes(u.state))}>Choose PDFs</Button>
         </span>
@@ -297,6 +299,9 @@ export default function Documents({ meta, onChange = () => {} }: PageProps) {
                       </select>
                       <Button busy={isGenerating(d)} disabled={blocked(d)} onClick={() => generate(d)}>Generate questionnaire</Button>
                       <Menu items={[
+                        { label: "Read scanned pages with OCR", hidden: d.status !== "needs_ocr" || !meta.ocr?.available,
+                          onClick: () => run(`ocr-${d.id}`, async () => { const r = await post<Json>(`/admin/documents/${d.id}/ocr`); await reload(); onChange(); return r; },
+                            (r: Json) => `${r.read} scanned page(s) read with OCR. The document is ready.`) },
                         { label: "Generate with new suggestions", onClick: () => generate(d, true), disabled: blocked(d) || isGenerating(d) },
                         d.status === "analysing" ? { label: "Stop evidence extraction", onClick: () => stop(d) }
                           : { label: d.evidence_count ? "Extract more evidence" : "Extract evidence", onClick: () => extract(d), disabled: blocked(d) },

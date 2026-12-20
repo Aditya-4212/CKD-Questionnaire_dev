@@ -12,7 +12,7 @@ from app import config  # noqa: E402
 from app.database import SessionLocal  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import Document  # noqa: E402
-from app.services import analysis, gemini  # noqa: E402
+from app.services import analysis, gemini, pdf  # noqa: E402
 from tests.test_large_and_repeat import _FakeModels  # noqa: E402
 from tests import test_languages as L  # noqa: E402
 
@@ -62,9 +62,12 @@ def test_upload_is_recorded(c, doc_id):
     run = next(r for r in ok(c.get("/api/admin/runs?kind=upload")) if r["document_id"] == doc_id)
     run = ok(c.get(f"/api/admin/runs/{run['id']}"))
     assert run["status"] == "done" and run["document_title"] == "steps guide"
-    assert titles(run) == ["Receive the file", "Open the PDF and extract the text of every page",
-                           "Score each page for CKD/UACR content", "Check for scanned pages"]
-    scores = run["steps"][2]["table"]["rows"]
+    expected = ["Receive the file", "Open the PDF and extract the text of every page",
+                "Score each page for CKD/UACR content", "Check for scanned pages"]
+    if pdf.ocr_available():  # v29: its nearly empty page is read with OCR too
+        expected.insert(2, "Read scanned pages with OCR")
+    assert titles(run) == expected
+    scores = next(s for s in run["steps"] if s["title"] == "Score each page for CKD/UACR content")["table"]["rows"]
     assert [r[0] for r in scores] == [1, 2, 3] and scores[1][3] > 0 and scores[2][3] == 0
     assert "UACR" in scores[1][4]
 

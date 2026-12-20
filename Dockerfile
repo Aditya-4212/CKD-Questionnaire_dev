@@ -18,6 +18,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     CKD_DATA_DIR=/data
 WORKDIR /app
+# Tesseract OCR reads scanned PDF pages: English and the seven Indian languages of the questionnaires.
+RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng tesseract-ocr-tel \
+        tesseract-ocr-hin tesseract-ocr-kan tesseract-ocr-ori tesseract-ocr-tam tesseract-ocr-ben tesseract-ocr-nep \
+    && rm -rf /var/lib/apt/lists/*
 RUN useradd --create-home --uid 10001 ckd && mkdir -p /data && chown ckd:ckd /data
 COPY backend/requirements.txt backend/requirements.txt
 RUN pip install -r backend/requirements.txt
