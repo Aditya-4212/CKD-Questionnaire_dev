@@ -122,6 +122,21 @@ export function QuestionForm({ meta, variables, initial, onSave, onCancel, busy 
             <textarea rows={Math.max(3, optionText.split("\n").length)} value={optionText} onChange={(e) => setOptionText(e.target.value)} required />
           </Field>
         )}
+        {kind === "number" && <p className="text-sm text-slate-700"><span className="font-medium">Answer:</span> a box where the respondent's number is typed.</p>}
+        {/* The extra answers sit with the options, so what is shown here is exactly what the form and the phone show. */}
+        <div className="text-sm">
+          <span className="mb-1 block font-medium text-slate-700">Extra answers (shown after the options above when ticked)</span>
+          <div className="flex flex-wrap gap-2">
+            {([["allow_dont_know", meta.ui?.[form.language || "en"]?.dont_know || "Don't know"],
+               ["allow_na", meta.ui?.[form.language || "en"]?.na || "Not applicable"]] as const).map(([key, label]) => (
+              <label key={key} className={`flex items-center gap-2 rounded-lg border border-dashed px-3 py-1.5 ${form[key] ? "border-blue-400 bg-blue-50" : "border-slate-300"}`}>
+                <input type="checkbox" checked={Boolean(form[key])} onChange={set(key)} />
+                <span lang={form.language || "en"}>{label}</span>
+                <span className="text-xs text-slate-500">{form[key] ? "shown" : "not shown"}</span>
+              </label>
+            ))}
+          </div>
+        </div>
         <Field label="Purpose"><input value={form.purpose} onChange={set("purpose")} /></Field>
         <Field label="Supporting evidence">
           <select value={form.evidence_id || ""} onChange={set("evidence_id")}>
@@ -130,11 +145,7 @@ export function QuestionForm({ meta, variables, initial, onSave, onCancel, busy 
               .map((e: Json) => <option key={e.id} value={e.id}>{e.document.slice(0, 30)} p.{e.printed_page || e.page}: {e.quote.slice(0, 70)}</option>)}
           </select>
         </Field>
-        <div className="flex flex-wrap gap-4">
-          {check("allow_dont_know", "Allow Don't know")}
-          {check("allow_na", "Allow Not applicable")}
-          {plainYesNo && check("reverse_scored", "“No” is the favourable answer")}
-        </div>
+        {plainYesNo && <div className="flex flex-wrap gap-4">{check("reverse_scored", "“No” is the favourable answer")}</div>}
         <div className="flex gap-2">
           <Button type="submit" busy={busy}>Save</Button>
           <Button kind="plain" onClick={onCancel}>Cancel</Button>

@@ -77,6 +77,67 @@ def dashboard(db: DB = Depends(get_db)):
     }
 
 
+AREA_NAMES = {"rural": "Rural", "urban": "Urban", "tribal": "Tribal", "not_recorded": "Not recorded"}
+CHANNEL_NAMES = {"field_worker": "Field workers", "public_link": "Participant link", "odk": "ODK Collect"}
+
+
+@router.get("/dashboard/overview")
+def dashboard_overview(db: DB = Depends(get_db)):
+    """Collection progress for the Dashboard: headline numbers, responses per day, where responses come from,
+    field worker activity and recent activity. Times are UTC ("…Z"); the browser shows them in local time."""
+    iso = lambda t: t.isoformat() + "Z" if t else None  # noqa: E731
+    current = now()
+    week_ago, month_ago = current - timedelta(days=7), current - timedelta(days=31)
+    submitted = db.query(Survey).filter(Survey.status == "submitted").all()
+    drafts = db.query(Survey).filter(Survey.status == "draft").all()
+    consents = db.query(Consent).all()
+
+    def tally(values) -> list[list]:
+        counts: dict[str, int] = {}
+        for v in values:
+            counts[v] = counts.get(v, 0) + 1
+        return sorted(([k, n] for k, n in counts.items()), key=lambda x: -x[1])
+
+    workers = []
+    for u in db.query(User).filter(User.role == "field").order_by(User.full_name, User.username):
+        mine = [x for x in submitted if x.field_worker_id == u.id and x.collection_mode != "public_link"]
+        last = max((x.submitted_at for x in mine if x.submitted_at), default=None)
+        workers.append({"name": u.full_name or u.username, "username": u.username, "active": u.active,
+                        "submitted": len(mine), "last_7_days": sum(1 for x in mine if x.submitted_at and x.submitted_at >= week_ago),
+                        "in_progress": sum(1 for x in drafts if x.field_worker_id == u.id),
+                        "declined": sum(1 for c in consents if c.recorded_by == u.id and not c.given),
+                        "last_submission": iso(last)})
+    workers.sort(key=lambda w: (-w["last_7_days"], -w["submitted"], w["name"].lower()))
+
+    events = [{"at": iso(x.submitted_at), "kind": "response", "text": f"Response {x.respondent.code} submitted",
+               "detail": f"{x.version.title} · {x.collected_by}"} for x in submitted if x.submitted_at]
+    events += [{"at": iso(v.published_at), "kind": "published", "text": f"Version {v.number} of “{v.title}” published",
+                "detail": f"approved by {v.approved_by}"} for v in db.query(Version)]
+    events += [{"at": iso(d.uploaded_at), "kind": "document", "text": f"Document “{d.title}” uploaded",
+                "detail": f"{d.page_count} pages"} for d in db.query(Document)]
+    events.sort(key=lambda e: e["at"] or "", reverse=True)
+
+    live = [q for q in db.query(Questionnaire) if q.versions]
+    return {
+        "submitted": len(submitted),
+        "submitted_today_utc_since": iso(current - timedelta(hours=24)),
+        "submitted_last_7_days": sum(1 for x in submitted if x.submitted_at and x.submitted_at >= week_ago),
+        "in_progress": len(drafts),
+        "consent_given": sum(1 for c in consents if c.given), "consent_declined": sum(1 for c in consents if not c.given),
+        "located": sum(1 for x in submitted if x.latitude is not None),
+        "field_workers": len(workers), "field_workers_active_7_days": sum(1 for w in workers if w["last_7_days"]),
+        "questionnaires_live": len(live),
+        "public_links": sum(1 for link in db.query(PublicFormLink) if link_state(db, link)[1] == "active"),
+        # the last 31 days of submissions, one time each, for the per-day chart (grouped by day in the browser)
+        "recent_submissions": sorted(iso(x.submitted_at) for x in submitted if x.submitted_at and x.submitted_at >= month_ago),
+        "by_channel": [[CHANNEL_NAMES.get(k, k), n] for k, n in tally(x.collection_mode for x in submitted)],
+        "by_area": [[AREA_NAMES.get(k, k), n] for k, n in tally(x.respondent.setting for x in submitted)],
+        "by_questionnaire": tally(x.version.title for x in submitted)[:6],
+        "workers": workers,
+        "activity": events[:8],
+    }
+
+
 @router.post("/gemini/test")
 def gemini_test():
     return run_gemini(gemini.test_connection)

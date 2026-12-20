@@ -142,6 +142,8 @@ function QuestionList({ questions, busy, onEdit, onApprove }: { questions: Json[
                 {x.response_type === "yes_no" ? ["Yes", "No"].map((o) => <span key={o} className="rounded border border-slate-200 px-1.5">{o}</span>)
                   : (x.options || []).map((o: Json, n: number) => <span key={n} className="rounded border border-slate-200 px-1.5">{x.response_type === "scale" ? `${n + 1} · ` : ""}{o}</span>)}
                 {x.response_type === "number" && <span className="rounded border border-slate-200 px-1.5">Number</span>}
+                {x.allow_dont_know && <span className="rounded border border-dashed border-slate-300 px-1.5 text-slate-500">Don't know</span>}
+                {x.allow_na && <span className="rounded border border-dashed border-slate-300 px-1.5 text-slate-500">Not applicable</span>}
                 {x.status !== "approved" && <Badge value={x.status} label={x.status === "draft" ? "needs approval" : x.status} />}
               </span>
             </span>
@@ -296,6 +298,8 @@ export default function Questionnaires({ meta, onChange = () => {} }: PageProps)
       {form && (
         <Card title={form.id ? `Edit “${form.title}”` : "New questionnaire"}>
           <form onSubmit={save} className="space-y-3">
+            {form.id && <p className="text-sm text-slate-600">Here you change the title, consent statement and which questions are in it, and their order.
+              To change a question's wording or answers, use <b>Edit</b> beside it under <b>Questions: answers and editing</b>.</p>}
             <div className="grid gap-2 sm:grid-cols-3">
               <Field label="Title"><input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required minLength={3} /></Field>
               <Field label="Language">
@@ -364,7 +368,7 @@ export default function Questionnaires({ meta, onChange = () => {} }: PageProps)
                   { label: `Form as Word (live v${live?.number})`, hidden: !live, onClick: () => get(`vdoc${q.id}`, `/admin/versions/${live.id}/form.docx`, fileName(live.title, `v${live.number}`, "docx")) },
                 ]} />
                 <Menu items={[
-                  { label: "Edit questions and consent", onClick: () => { setForm({ ...q }); scrollTo(0, 0); } },
+                  { label: "Edit title, consent and question list", onClick: () => { setForm({ ...q }); scrollTo(0, 0); } },
                   { label: "Review its questions", onClick: () => go("questions", { qn: q.id }) },
                   { label: "Open its study", hidden: !q.study_id, onClick: () => { location.hash = `study/${q.study_id}/review`; } },
                   { label: "Duplicate", onClick: () => duplicate(q) },

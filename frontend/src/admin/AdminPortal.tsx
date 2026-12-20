@@ -3,7 +3,7 @@ import type { ComponentType, ReactNode } from "react";
 import type { Json } from "../types";
 import { api } from "../shared/api";
 import { Loading, useData } from "../shared/ui";
-import { activeJobs, useJobs } from "../shared/jobs";
+import { useJobs } from "../shared/jobs";
 import Dashboard from "./Dashboard";
 import Documents from "./Documents";
 import Evidence from "./Evidence";
@@ -55,34 +55,6 @@ const parseHash = () => {
   if (name === "history") return { page: "processing", params: { ...params, tab: "history" } };
   return { page: PAGES[name] ? name : "dashboard", params };
 };
-
-/** Uploads and generations still running, shown on every page so switching pages never hides them. */
-function JobsBar({ page, serverWorking }: { page: string; serverWorking: number }) {
-  const jobs = useJobs();
-  const { uploads, generations } = activeJobs(jobs);
-  const finished = jobs.result && page !== "documents";
-  if (!uploads.length && !generations.length && !finished && !(serverWorking && page !== "documents")) return null;
-  const parts: string[] = [];
-  if (uploads.length) {
-    const now = uploads.find((u) => u.state !== "waiting") || uploads[0];
-    const pct = now.state === "sending" ? ` ${Math.round(now.progress * 100)}%` : now.state === "reading" ? " · reading the text" : "";
-    parts.push(`Uploading “${now.name}”${pct}${uploads.length > 1 ? ` (+${uploads.length - 1} waiting)` : ""}`);
-  }
-  for (const g of generations) parts.push(`Generating a questionnaire from “${g.title}”`);
-  if (!parts.length && serverWorking) parts.push(`${serverWorking} document${serverWorking === 1 ? " is" : "s are"} being worked on`);
-  return (
-    <div role="status" className="fixed inset-x-0 bottom-0 z-40 flex justify-center p-3 lg:left-60">
-      <div className={`flex max-w-3xl flex-wrap items-center gap-3 rounded-xl px-4 py-2.5 text-sm shadow-lg ${
-        finished && !parts.length ? (jobs.result.failed ? "bg-red-700 text-white" : "bg-emerald-700 text-white") : "bg-slate-900 text-white"}`}>
-        {parts.length ? <>
-          <span className="inline-block size-2 animate-pulse rounded-full bg-sky-300" aria-hidden />
-          <span className="min-w-0">{parts.join(" · ")}</span>
-        </> : <span>{jobs.result.failed ? `Could not generate from “${jobs.result.document}”.` : `✓ ${jobs.result.added} questions generated from “${jobs.result.document}”.`}</span>}
-        {page !== "documents" && <a href="#documents" className="rounded-lg bg-white/15 px-2.5 py-1 font-medium hover:bg-white/25">Open Documents</a>}
-      </div>
-    </div>
-  );
-}
 
 export default function AdminPortal({ topBar, loginRequired, onOpenField }:
   { topBar: (right?: ReactNode) => ReactNode; loginRequired: boolean; onOpenField?: () => void }) {
@@ -156,14 +128,13 @@ export default function AdminPortal({ topBar, loginRequired, onOpenField }:
             <aside className="h-full w-72 overflow-y-auto bg-white p-3 shadow-xl" onClick={(e) => e.stopPropagation()}>{nav}</aside>
           </div>
         )}
-        <main className="min-w-0 flex-1 space-y-4 p-4 pb-24 sm:p-6 sm:pb-24">
+        <main className="min-w-0 flex-1 space-y-4 p-4 sm:p-6">
           {meta.data
             ? <Suspense fallback={<Loading />}>
                 <Page key={location.hash} meta={{ ...meta.data, login_required: loginRequired }} reloadMeta={meta.reload}
                   params={params} onChange={refreshCounts} onOpenField={onOpenField} />
               </Suspense>
             : <Loading error={meta.error} />}
-          <JobsBar page={page} serverWorking={counts?.documents_working || 0} />
         </main>
       </div>
     </div>

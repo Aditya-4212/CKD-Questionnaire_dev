@@ -1,14 +1,14 @@
-# Test report — CKD–UACR Research and Field Survey app (v26, updated for v27 to v29)
+# Test report — CKD–UACR Research and Field Survey app (v26, updated for v27 to v31)
 
-Tested 20 December 2026, after the v25 to v29 changes. The real flow was not changed for the tests: the app ran as
+Tested 20 December 2026, after the v25 to v31 changes. The real flow was not changed for the tests: the app ran as
 it is deployed (researcher login on), with a fresh database. Earlier reports follow below.
 
 ## Summary
 
 | Check | Result |
 |---|---|
-| Backend tests, SQLite, with Tesseract OCR installed | **115 passed**, 1 skipped (a PostGIS-only check; SQLite has no PostGIS) |
-| Backend tests, SQLite, without Tesseract | **113 passed**, 3 skipped (PostGIS check, and the two OCR-reading tests) |
+| Backend tests, SQLite, with Tesseract OCR installed | **116 passed**, 1 skipped (a PostGIS-only check; SQLite has no PostGIS) |
+| Backend tests, SQLite, without Tesseract | **114 passed**, 3 skipped (PostGIS check, and the two OCR-reading tests) |
 | Backend tests, PostgreSQL 16 | **106 passed**, 2 not run here: the two PostGIS checks need PostGIS, which would not load on the test machine (v24 gives the same result there). GitHub CI runs them on PostgreSQL + PostGIS |
 | Frontend: TypeScript strict · ESLint · production build | clean · clean · builds |
 | Browser run-through, login on (Chrome; desktop for the administrator, phone size for the field worker and participant) | **13 of 13 steps pass**, no console, page or server errors |
@@ -16,6 +16,8 @@ it is deployed (researcher login on), with a fresh database. Earlier reports fol
 | Browser check, interview location (GPS) on a phone-size screen | **3 of 3 pass** |
 | Browser check, editing on the Publish page (v28) | **4 of 4 pass**: questions listed with answers → Edit → + Add option on a published question → saved as a new question in its place → Approve → Publish v2 → v2 link shown |
 | Browser check, v29 clean-up and OCR | **4 of 4 pass**: Dashboard has Upload documents with the OCR tick box (Open field survey gone) → a 3-page scanned PDF uploaded from the Dashboard is read with OCR and ready → one "Processing & history" page with both tabs, OCR step shown, old #history link works → one Preview button |
+| Browser check, v30 answers the same everywhere | **4 of 4 pass**: the Publish list shows the same answers as the downloaded PDF (Yes/No/Don't know; options + Don't know + Not applicable; number + both) → Edit shows Yes, No and the extra answers together → ticking Not applicable there shows it in the list and saves it → More → "Edit title, consent and question list" explains where answers are edited |
+| Browser check, v31 Dashboard (a month of sample data: 70 responses, 3 field workers, 2 questionnaires) | To do, 6 headline numbers, responses per day with hover and table, breakdowns by channel / area / questionnaire, field worker table and recent activity all correct; no sideways scrolling at 390, 900, 1440 and 2400 px; no bottom bar on any page; no page or console errors |
 | Screen size and zoom: all 14 pages (13 researcher pages and the Field portal) at 7 widths, 360–1920 px, plus zoom 50%, 100%, 150% and 200% screenshots | **0 problems**: nothing cut off, no sideways scrolling; pages fill the screen when zoomed out |
 
 ## Browser run-through, login on
@@ -54,6 +56,9 @@ it is deployed (researcher login on), with a fresh database. Earlier reports fol
 
 ## Backend tests added or changed
 
+- **New (v31): `test_v31_dashboard.py`.** Two field interviews, one in progress, one refusal and one participant-link
+  response change every Dashboard number as expected: totals, last 7 days, in progress, consent, channels, area
+  types, questionnaire, the field worker's row, and the newest-first activity list.
 - **New (v29): `test_v29_ocr.py` (5 tests).** The app info says whether OCR is installed. A scanned PDF is read with
   OCR while uploading, well enough for the word-for-word quote check, and the step is recorded. With OCR off it is
   marked "needs OCR" and **Read scanned pages with OCR** fixes it later. Without Tesseract, uploads work as before.

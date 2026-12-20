@@ -1,5 +1,33 @@
 # Changes
 
+## 20 December 2026 (v31): a real Dashboard, and no bottom bar
+
+- **The Dashboard is a survey-operations overview**, as used for field surveys:
+  - **To do**: what waits for you (documents being read, source pages to check, variables to approve, questions
+    to review, questionnaires with changes to publish, interviews in progress), each a link to its page.
+  - **Headline numbers**: responses submitted (and in the last 7 days), submitted today, interviews in progress,
+    consent rate (and how many declined), field workers active in the last 7 days, live questionnaires (and
+    active participant links).
+  - **Responses per day** for the last 30 days, with the number for each day on hover and a table view.
+  - **Responses by channel** (field workers, participant link, ODK), **by area type** and **by questionnaire**.
+  - **Field workers**: last 7 days, submitted, in progress, declined and last submission for each one.
+  - **Recent activity**: the latest responses, published versions and uploaded documents.
+  - The Gemini API key check stays at the bottom.
+- **Upload documents is no longer on the Dashboard**: upload on the Documents page as usual (with the OCR tick box).
+- **The dark bar at the bottom of every page is gone.** Uploads and generations still show on the Documents page,
+  and the number beside Documents in the sidebar says how many are being worked on.
+
+## 20 December 2026 (v30): every screen shows the same answers as the printed form
+
+- **"Don't know" and "Not applicable" are shown wherever a question's answers are shown.** The Publish page's
+  question list showed only Yes / No (or the options), while the downloaded form also printed Don't know and Not
+  applicable. The list now shows them too (dashed), as Review questions and the form already did.
+- **The question editor shows them with the options.** Under the Yes / No (or your options) come **Extra answers**:
+  Don't know and Not applicable, each marked "shown" or "not shown", in the question's language. They used to be two
+  tick boxes at the bottom of the editor ("Allow Don't know"), easy to miss. Same settings, same saving.
+- **More → "Edit title, consent and question list"** (it said "Edit questions and consent") says what it changes, and
+  the form it opens points to **Edit** beside each question for wording and answers.
+
 ## 20 December 2026 (v29): OCR for scanned PDFs, and repeated features removed
 
 - **Scanned PDFs are read with OCR while uploading.** Pages with little or no selectable text (scans, photos of
