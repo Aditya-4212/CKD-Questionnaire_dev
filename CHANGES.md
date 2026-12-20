@@ -1,5 +1,60 @@
 # Changes
 
+## 20 December 2026 (v27): GPS location works (or says why not), and the app fits any screen or zoom level
+
+- **The app uses the whole screen at every size and zoom level.** The researcher screens were held to a 1280-pixel
+  column in the middle, so on a wide screen or when zoomed out there were empty bands on both sides. They now fill
+  the width, with the sidebar at the left edge (the bottom progress bar lines up with it too). When zoomed in or on a
+  narrow screen, the filter boxes on Review questions wrap onto more rows instead of being squeezed, and the sidebar
+  becomes the ☰ menu as before. Checked on every page at widths from 360 to 2880 pixels (zoom 50% to 400%): nothing
+  is cut off and nothing scrolls sideways.
+- **On an `http://` address the GPS button now says why it cannot work.** Phones share their location only with
+  secure `https://` pages (or localhost on the same device). On the Wi-Fi address from `python run.py --lan`
+  (`http://192.168…`) the phone refused without asking, and the app wrongly said "Location permission was refused".
+  It now explains that an `https://` address is needed (the online address works) and that the interview can go on
+  without location. `run.py --lan` and the README say so too.
+- **A slow GPS fix no longer ends in an error.** If a precise reading does not come within 20 seconds (indoors, weak
+  signal, a laptop without GPS), the app takes a quicker, rougher reading instead, and shows its accuracy (with "weak
+  signal: try again outdoors" when it is over 100 m).
+- **Rough readings are saved, not refused.** A laptop can report a city-level reading (more than 100 km); saving the
+  interview failed with an error. Such readings are now kept, with their accuracy.
+- **Location blocked for the site:** the message now says where to allow it (lock or ⓘ icon → Permissions →
+  Location) and to check that the phone's Location is on.
+
+## 20 December 2026 (v26): participant link under the name, messages that close, "← Admin" for administrators
+
+- **"← Admin" in the Field portal, for administrators only.** While an administrator is signed in, the Field
+  worker app shows **← Admin** (it said "← Studies"), which opens the Dashboard. Field workers never see it, and in
+  the Field portal the logo is no longer a link. With researcher login switched off no administrator is signed in, so
+  the button is not shown there either (the researcher pages still open from their address). In the researcher
+  screens the logo opens the Dashboard.
+- **Messages pop up and close by themselves.** The green or red message after an action (saved, copied, an error…)
+  now appears at the top right, under the top bar, instead of in the page. It closes after 5 seconds (errors after
+  12), or straight away with ✕. Messages that describe a page (such as "Recovered N answers") stay where they were.
+- **The participant link is shown under the questionnaire's name.** Publishing now makes the link at once (no
+  expiry) and the Publish page shows it under the title with **Copy**, for the live version. Making a new link on
+  Fieldwork & links replaces it there too, and the old one stops working, as before. Links are now kept, not only
+  their fingerprint, so they can be shown again (database migration 0003 adds `share_path`; it runs by itself at
+  start-up). A link made before this version cannot be shown: the page says so and offers **Make a link**.
+- **Excel downloads removed** from Analysis & export (Export Excel; CSV, the printable report and GeoJSON stay)
+  and from the questionnaire's Download menu (PDF and Word stay). The ODK XLSForm on Fieldwork & links is unchanged.
+
+## 20 December 2026 (v25): Yes/No questions with your own options, tidier question cards
+
+- **Question cards are less cluttered.** The middle box of the review checklist ("Source page not checked: use
+  Check page above") is gone. Checking the source page works as before, with **Check page** under the quote and the
+  "page not checked" label on the quote; the checklist now has two steps: approve the variable, approve the question.
+- **The AI writes Yes/No questions only.** Both generators (from a document on the Documents page, and in the
+  Studio) now ask for Yes/No questions and set aside any suggestion that needs another kind of answer, with the
+  reason shown in the generation history. The Studio's "Mixed answers" choice is removed.
+- **Add your own answer options to any Yes/No question.** Each Yes/No question card has **+ Add option**, which
+  opens the edit form with the options listed as Yes and No (in the question's language). Add, change or remove
+  options there (2 to 12); with more than Yes and No the question is saved as multiple choice (one answer), and
+  **Back to just Yes / No** undoes it. Field workers' phones and the public link show the options as before.
+  Number and rating-scale questions can still be written by hand.
+- **Dockerfile:** the `VOLUME` line is removed so the image builds on Railway (attach a volume at `/data` there).
+  `docker compose` is unchanged: it mounts its own volume at `/data`.
+
 ## 19 December 2026 (v24): fixes from a full review of version 23
 
 Every automated check passed on version 23, so this review went further: a sweep of all 110 API endpoints with no

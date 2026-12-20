@@ -85,12 +85,15 @@ def test_generation_stays_on_ckd_uacr(c, A, monkeypatch):
     monkeypatch.setattr(gemini, "generate", fake)
     doc = upload_and_get(c, A, "ncd_module", ["Contents and introduction to the NCD programme.", KIDNEY, DELAY, TOBACCO_ONLY])
     res = ok(c.post(f"/api/admin/documents/{doc['id']}/generate-patient-questionnaire", headers=A))
-    assert (res["added"], res["rejected"]) == (3, 2)
+    # tobacco and wrong-page items are off topic; the number and multiple-choice items are not Yes/No
+    assert (res["added"], res["rejected"]) == (1, 4)
+    assert "every question must be answerable Yes or No" in sent["prompt"]
     assert "[PAGE 4]" not in sent["prompt"] and "[PAGE 1]" not in sent["prompt"] and "[PAGE 2]" in sent["prompt"]
     assert "UACR" in sent["prompt"] and "screening cascade" in sent["prompt"]
 
     qs = {q["variable"]: q for q in ok(c.get("/api/admin/questions", headers=A))}
-    assert qs["Ever_UACR_Tested"]["focus"] == "UACR" and set(qs) >= {"Ever_UACR_Tested", "Months_To_Repeat_UACR", "Test_Place"}
+    assert qs["Ever_UACR_Tested"]["focus"] == "UACR" and qs["Ever_UACR_Tested"]["response_type"] == "yes_no"
+    assert "Months_To_Repeat_UACR" not in qs and "Test_Place" not in qs
     assert "sd_role" not in qs["Ever_UACR_Tested"]
 
     # a document with no kidney content cannot generate anything

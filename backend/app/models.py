@@ -179,6 +179,8 @@ class PublicFormLink(Base):
     active: Mapped[bool] = mapped_column(default=True)
     expires_at: Mapped[datetime | None] = mapped_column(nullable=True)
     max_responses: Mapped[int | None] = mapped_column(nullable=True)
+    # The link itself ("/survey/<token>"), kept so the Publish page can always show it (v25 and later links).
+    share_path: Mapped[str | None] = mapped_column(String(80), nullable=True)
     created_at: Mapped[datetime] = mapped_column(default=now)
     version: Mapped[Version] = relationship()
     creator: Mapped[User] = relationship()

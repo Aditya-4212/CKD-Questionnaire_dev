@@ -283,7 +283,6 @@ export default function Analysis({ meta }: PageProps) {
   return (
     <>
       <PageHeader title="Analysis & export" actions={<>
-        <Button busy={busy === "x"} onClick={() => run("x", () => download(`/admin/export/excel?${query}`, "survey_data.xlsx"))}>Export Excel</Button>
         <Button kind="plain" busy={busy === "c"} onClick={() => run("c", () => download(`/admin/export/csv?${query}`, "survey_csv.zip"))}>CSV (zip)</Button>
         <Button kind="plain" busy={busy === "r"} onClick={() => run("r", () => openHtml(`/admin/reports/summary.html?${query}`))}>Printable report</Button>
         <Button kind="plain" busy={busy === "g"} onClick={() => run("g", () => download(`/admin/export/geojson?${query}`, "interview_locations.geojson"))}>Locations (GeoJSON)</Button>

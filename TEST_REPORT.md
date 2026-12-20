@@ -1,3 +1,75 @@
+# Test report — CKD–UACR Research and Field Survey app (v26, updated for v27)
+
+Tested 20 December 2026, after the v25, v26 and v27 changes. The real flow was not changed for the tests: the app ran as
+it is deployed (researcher login on), with a fresh database. Earlier reports follow below.
+
+## Summary
+
+| Check | Result |
+|---|---|
+| Backend tests, SQLite | **107 passed**, 1 skipped (a PostGIS-only check; SQLite has no PostGIS) |
+| Backend tests, PostgreSQL 16 | **106 passed**, 2 not run here: the two PostGIS checks need PostGIS, which would not load on the test machine (v24 gives the same result there). GitHub CI runs them on PostgreSQL + PostGIS |
+| Frontend: TypeScript strict · ESLint · production build | clean · clean · builds |
+| Browser run-through, login on (Chrome; desktop for the administrator, phone size for the field worker and participant) | **13 of 13 steps pass**, no console, page or server errors |
+| Browser check, login off (`CKD_LOGIN_ENABLED=0`) | **3 of 3 pass** |
+| Browser check, interview location (GPS) on a phone-size screen | **3 of 3 pass** |
+| Screen size and zoom: all 14 pages (13 researcher pages and the Field portal) at 7 widths, 360–1920 px, plus zoom 50%, 100%, 150% and 200% screenshots | **0 problems**: nothing cut off, no sideways scrolling; pages fill the screen when zoomed out |
+
+## Browser run-through, login on
+
+| # | Step | Result |
+|---|---|---|
+| 1 | Administrator logs in and lands on the Dashboard | Pass |
+| 2 | Review questions: the middle "Source page not checked" box is gone; the checklist has 2 steps | Pass |
+| 3 | **+ Add option** on a Yes/No question: Yes and No are filled in, a third option is added, saved as multiple choice, then approved | Pass |
+| 4 | Publish: the participant link appears under the questionnaire's name | Pass |
+| 5 | **Copy**: "Link copied" pops up at the top right and closes by itself after 5 seconds | Pass |
+| 6 | The pop-up closes at once with ✕ | Pass |
+| 7 | Download menu beside the name: PDF and Word only, no Excel | Pass |
+| 8 | Analysis & export: no "Export Excel"; CSV, printable report and GeoJSON are there | Pass |
+| 9 | Administrator opens the Field portal: **← Admin** is shown and opens the Dashboard | Pass |
+| 10 | Field worker signs in on a phone: no **← Admin**, and the logo is not a link | Pass |
+| 11 | Field worker interview: consent, picks the added option ("Private laboratory"), submits | Pass |
+| 12 | Participant opens the link shown on the Publish page, agrees, answers, submits | Pass |
+| 13 | Responses: both interviews saved, with "Private laboratory" as the answer | Pass |
+
+## Browser check, login off
+
+| # | Step | Result |
+|---|---|---|
+| 1 | The main address opens the Dashboard | Pass |
+| 2 | Field portal: no **← Admin** and the logo is not a link (no administrator is signed in) | Pass |
+| 3 | Researcher pages still open from their address | Pass |
+
+## Browser check, interview location (GPS)
+
+| # | Situation | Result |
+|---|---|---|
+| 1 | Secure address, location allowed (Guntur, ± 12 m) | Recorded, shown as 16.30670, 80.43650 ± 12 m, and saved with the interview: Pass |
+| 2 | Location blocked for the site | Clear message on how to allow it; the interview still starts: Pass |
+| 3 | `http://` Wi-Fi address (as from `run.py --lan`) | Explains that GPS needs an `https://` address (v26 said "permission was refused"): Pass |
+
+## Backend tests added or changed
+
+- **New (v27): `test_v22_location_odk_reports.py::test_rough_laptop_location_is_kept`.** A city-level reading
+  (± 150 km) is saved instead of refused.
+
+- **New: `test_v25_v26_changes.py` (10 tests).** A new question is Yes/No. Adding options makes it multiple choice,
+  which needs approval again, and it can go back to Yes/No. Option limits are 2 to 12. Yes and No exist in all eight
+  languages. Added options reach the participant and the answer is labelled correctly. Publishing makes a link that
+  is still shown after a reload. A new version gets its own link. A link made before v26 is hidden and can be
+  replaced. A disabled link shows nothing. A draft has no link.
+- **New: `test_studies.py::test_answers_are_yes_no_even_if_mixed_is_asked`.** The Studio generator gives Yes/No
+  only, even when asked for "mixed" answers.
+- **Changed to the new flow, still covering the same features:**
+  - `test_review_fixes`, `test_languages`, `test_large_and_repeat`, `test_history`: the pretend AI returns Yes/No
+    questions, and the tests add the multiple-choice options by hand, as a researcher would.
+  - `test_topic`: number and multiple-choice suggestions are now rejected.
+  - `test_final_checks`: publishing makes a link, and a new link replaces it.
+  - `test_v22_jwt_and_migrations`: the database is at migration `0003_share_link`.
+
+---
+
 # Test report — CKD–UACR Research and Field Survey app (v24)
 
 Tested 19 December 2026 (a full review of version 23). Earlier reports follow below.

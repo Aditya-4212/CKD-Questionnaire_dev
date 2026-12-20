@@ -22,21 +22,3 @@ Thumbs.db
 
 # Release archives
 *.zip
-# Sensitive files
-.env
-.env.*
-!.env.example
-*.db
-*.sqlite3
-
-# Generated files
-node_modules/
-frontend/dist/
-__pycache__/
-*.pyc
-.venv/
-venv/
-
-# Local settings
-.vscode/
-data/

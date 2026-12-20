@@ -28,5 +28,7 @@ if __name__ == "__main__":
         if "<" not in lan_ip():
             os.environ.setdefault("CKD_FIELD_URL", f"http://{lan_ip()}:8000")  # shown on field workers' sign-in details
         print("  Use --lan only on a trusted network: the connection is not encrypted.")
+        print("  GPS: phones share their location only with https:// addresses, so \"Record location\" does not work on")
+        print("  this http:// address. Interviews still work; for GPS use the online (https) address.")
     print()
     uvicorn.run("app.main:app", host="0.0.0.0" if lan else "127.0.0.1", port=8000, app_dir=str(BACKEND))

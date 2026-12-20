@@ -146,9 +146,10 @@ export default function AdminPortal({ topBar, loginRequired, onOpenField }:
   return (
     <div className="min-h-screen">
       {topBar(menuButton)}
-      <div className="mx-auto flex min-h-[calc(100vh-52px)] max-w-7xl">
+      {/* Full width at every size and zoom level: the sidebar stays at the left edge, the page uses the rest. */}
+      <div className="flex min-h-[calc(100vh-58px)] w-full">
         <div className="hidden w-60 shrink-0 border-r border-slate-200 bg-white lg:block">
-          <aside className="sticky top-[52px] max-h-[calc(100vh-52px)] overflow-y-auto p-3">{nav}</aside>
+          <aside className="sticky top-[58px] max-h-[calc(100vh-58px)] overflow-y-auto p-3">{nav}</aside>
         </div>
         {menu && (
           <div className="fixed inset-0 z-40 bg-slate-900/40 lg:hidden" onClick={() => setMenu(false)}>

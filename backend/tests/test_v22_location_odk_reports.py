@@ -109,6 +109,14 @@ def test_location_is_optional_and_checked(c, setup):
         assert db.query(Survey).filter(Survey.latitude == 95).count() == 0
 
 
+def test_rough_laptop_location_is_kept(c, setup):
+    """v26: a laptop without GPS can report a city-level reading (here ± 150 km). It is saved, not refused."""
+    sid = interview(c, setup, {"latitude": GUNTUR[0], "longitude": GUNTUR[1], "accuracy": 150000})
+    assert ok(c.get(f"/api/admin/surveys/{sid}"))["location"]["accuracy"] == 150000
+    code = next(s for s in ok(c.get("/api/admin/surveys")) if s["id"] == sid)["respondent_code"]
+    ok(c.delete(f"/api/admin/respondents/{code}"))  # the later tests count located interviews
+
+
 def test_location_can_be_added_while_saving_a_draft(c, setup):
     started = ok(c.post("/api/field/surveys", headers=setup["F"], json={
         "version_id": setup["version"], "setting": "rural", "consent_given": True, "consent_method": "written"}))

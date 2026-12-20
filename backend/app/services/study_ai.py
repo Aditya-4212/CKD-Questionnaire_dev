@@ -425,7 +425,7 @@ def generate(db: DB, study: Study, count: int = 15, language: str = "en", answer
     document_part = "\n".join(blocks)[:budget + 12000]
     who = GROUP_WORDS.get(study.respondent_group, "participants")
     local = language != "en"
-    yes_no = answer_format != "mixed"
+    yes_no = True  # questions are always Yes/No; researchers add other answer options by hand
     concepts = "\n".join(f"- {c['name']}: {c['explanation']}" for c in u.get("concepts", []))
     variables = "\n".join(f"- {v['name']} ({v['label']}, theme {v['theme']}): {v['description']}"
                           for v in u.get("variables", []))
@@ -504,7 +504,7 @@ def generate(db: DB, study: Study, count: int = 15, language: str = "en", answer
             verdict(item, "rejected", f"not written in {i18n.LANGUAGES[language][0]}")
             continue
         if yes_no and item.response_type != "yes_no":  # cannot become Yes/No without changing its meaning
-            verdict(item, "rejected", "needs an answer other than Yes/No (choose Mixed answers to allow it)")
+            verdict(item, "rejected", "needs an answer other than Yes/No (write it by hand if it needs other answers)")
             continue
         kind, options = ("yes_no", []) if yes_no else (item.response_type, item.options)
         try:

@@ -6,22 +6,52 @@ import { Badge, Button, Card, Empty, EvidenceBox, Field, LanguageTag, Loading, M
 const TYPES: Record<string, Json> = { yes_no: "Yes / No", number: "Number", single_choice: "Multiple choice (one answer)", scale: "Rating scale" };
 const DEFAULT_SCALE = ["Strongly disagree", "Disagree", "Neutral", "Agree", "Strongly agree"];
 
+/** "Yes" and "No" in the question's language (the same words respondents see). */
+const yesNoWords = (meta: Json, language: Json): string[] => {
+  const w = meta.ui?.[language || "en"] || meta.ui?.en || {};
+  return [w.yes || "Yes", w.no || "No"];
+};
+/** True when the options are just Yes and No (in the question's language or English): saved as a Yes/No question. */
+const isPlainYesNo = (options: string[], meta: Json, language: Json) => {
+  const clean = options.map((o) => o.trim().toLowerCase()).filter(Boolean);
+  const [yes, no] = yesNoWords(meta, language).map((x) => x.toLowerCase());
+  return clean.length === 2 && ((clean[0] === yes && clean[1] === no) || (clean[0] === "yes" && clean[1] === "no"));
+};
+
 function QuestionForm({ meta, variables, initial, onSave, onCancel, busy }: { meta: Json; variables: Json; initial: Json; onSave: Callback; onCancel: Callback; busy: Json }) {
   const [form, setForm] = useState({ ...initial, options: initial.options || [] });
-  const [optionText, setOptionText] = useState((initial.options || []).join("\n"));
+  // "choices" covers Yes/No and multiple choice: it starts as Yes / No and the researcher can add options.
+  const startKind = ["yes_no", "single_choice", undefined, null, ""].includes(initial.response_type) ? "choices" : initial.response_type;
+  const [kind, setKind] = useState<string>(startKind);
+  const [choiceOptions, setChoiceOptions] = useState<string[]>(
+    initial.response_type === "single_choice" && (initial.options || []).length ? initial.options : yesNoWords(meta, initial.language));
+  const [optionText, setOptionText] = useState(initial.response_type === "scale" ? (initial.options || []).join("\n") : "");
   const setType = (e: Json) => {
     const type = e.target.value;
     // Offer a standard agreement scale the first time a rating scale is chosen.
     if (type === "scale" && !optionText.trim()) setOptionText(DEFAULT_SCALE.join("\n"));
-    setForm({ ...form, response_type: type });
+    setKind(type);
   };
-  const choices = ["single_choice", "scale"].includes(form.response_type);
+  const plainYesNo = kind === "choices" && isPlainYesNo(choiceOptions, meta, form.language);
+  const setLanguage = (e: Json) => {
+    const language = e.target.value;
+    // Untouched Yes / No follow the language of the question.
+    if (isPlainYesNo(choiceOptions, meta, form.language)) setChoiceOptions(yesNoWords(meta, language));
+    setForm({ ...form, language });
+  };
+  const setOption = (i: number, value: string) => setChoiceOptions(choiceOptions.map((o, j) => (j === i ? value : o)));
   const evidence = useData("/admin/evidence");
   const set = (key: Json) => (e: Json) => setForm({ ...form, [key]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
   const submit = (e: Json) => {
     e.preventDefault();
-    const options = choices ? optionText.split("\n").map((o: Json) => o.trim()).filter(Boolean) : [];
-    onSave({ ...form, options, variable_id: Number(form.variable_id), evidence_id: form.evidence_id ? Number(form.evidence_id) : null });
+    let response_type = kind, options: string[] = [];
+    if (kind === "choices") {
+      const picked = choiceOptions.map((o) => o.trim()).filter(Boolean);
+      // Just Yes and No stays a Yes/No question; any extra or changed option makes it multiple choice.
+      if (isPlainYesNo(picked, meta, form.language)) response_type = "yes_no";
+      else { response_type = "single_choice"; options = picked; }
+    } else if (kind === "scale") options = optionText.split("\n").map((o: Json) => o.trim()).filter(Boolean);
+    onSave({ ...form, response_type, options, variable_id: Number(form.variable_id), evidence_id: form.evidence_id ? Number(form.evidence_id) : null });
   };
   const check = (key: Json, label: Json) => (
     <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form[key]} onChange={set(key)} /> {label}</label>
@@ -32,7 +62,7 @@ function QuestionForm({ meta, variables, initial, onSave, onCancel, busy }: { me
         <Field label="Question"><textarea rows={2} lang={form.language || "en"} value={form.text} onChange={set("text")} required minLength={5} /></Field>
         <div className="grid gap-2 sm:grid-cols-2">
           <Field label="Language the question is written in">
-            <select value={form.language || "en"} onChange={set("language")}>
+            <select value={form.language || "en"} onChange={setLanguage}>
               {Object.entries<Json>(meta.languages).map(([code, l]) => <option key={code} value={code}>{l.label}</option>)}
             </select>
           </Field>
@@ -55,18 +85,40 @@ function QuestionForm({ meta, variables, initial, onSave, onCancel, busy }: { me
             </select>
           </Field>
           <Field label="Response type">
-            <select value={form.response_type} onChange={setType}>
-              <option value="yes_no">Yes / No</option>
+            <select value={kind} onChange={setType}>
+              <option value="choices">Yes / No (+ your options)</option>
               <option value="number">Number (delays, counts, rates)</option>
-              <option value="single_choice">Multiple choice (one answer)</option>
               <option value="scale">Rating scale (e.g. 1–5)</option>
             </select>
           </Field>
         </div>
-        {choices && (
-          <Field label={form.response_type === "scale"
-            ? "Scale points, lowest to highest, one per line (3–10). Answers are stored as 1, 2, 3…"
-            : "Answer options, one per line (2–12). Add “Other” if the list may not cover everyone."}>
+        {kind === "choices" && (
+          <div className="text-sm">
+            <span className="mb-1 block font-medium text-slate-700">
+              Answer options {plainYesNo ? "(Yes / No)" : `(multiple choice, one answer: ${choiceOptions.filter((o) => o.trim()).length} options)`}
+            </span>
+            <div className="space-y-1.5">
+              {choiceOptions.map((o, i) => (
+                <div key={i} className="flex items-center gap-2">
+                  <span className="w-5 text-right text-xs text-slate-400">{i + 1}</span>
+                  <input lang={form.language || "en"} className="flex-1" value={o} onChange={(e) => setOption(i, e.target.value)}
+                    placeholder="Option text" aria-label={`Answer option ${i + 1}`} required={i < 2} />
+                  {choiceOptions.length > 2 && (
+                    <button type="button" className="rounded px-2 py-1 text-slate-500 hover:bg-red-50 hover:text-red-700"
+                      aria-label={`Remove option ${i + 1}`} onClick={() => setChoiceOptions(choiceOptions.filter((_, j) => j !== i))}>✕</button>
+                  )}
+                </div>
+              ))}
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              {choiceOptions.length < 12 && <Button kind="plain" className="!py-1 text-xs" onClick={() => setChoiceOptions([...choiceOptions, ""])}>+ Add option</Button>}
+              {!plainYesNo && <Button kind="plain" className="!py-1 text-xs" onClick={() => setChoiceOptions(yesNoWords(meta, form.language))}>Back to just Yes / No</Button>}
+              <span className="text-xs text-slate-500">Up to 12. Add “Other” if the list may not cover everyone.</span>
+            </div>
+          </div>
+        )}
+        {kind === "scale" && (
+          <Field label="Scale points, lowest to highest, one per line (3–10). Answers are stored as 1, 2, 3…">
             <textarea rows={Math.max(3, optionText.split("\n").length)} value={optionText} onChange={(e) => setOptionText(e.target.value)} required />
           </Field>
         )}
@@ -81,7 +133,7 @@ function QuestionForm({ meta, variables, initial, onSave, onCancel, busy }: { me
         <div className="flex flex-wrap gap-4">
           {check("allow_dont_know", "Allow Don't know")}
           {check("allow_na", "Allow Not applicable")}
-          {form.response_type === "yes_no" && check("reverse_scored", "“No” is the favourable answer")}
+          {plainYesNo && check("reverse_scored", "“No” is the favourable answer")}
         </div>
         <div className="flex gap-2">
           <Button type="submit" busy={busy}>Save</Button>
@@ -110,7 +162,6 @@ function Step({ n, done, children, action }: { n: Json; done: Json; children: Js
 
 function QuestionCard({ q, meta, selected, onToggle, onApprove, onReject, onEdit, onRegenerate, onApproveVariable, reload, busy }: { q: Json; meta: Json; selected: Json; onToggle: Callback; onApprove: Callback; onReject: Callback; onEdit: Callback; onRegenerate: Callback; onApproveVariable: Callback; reload: Callback; busy: Json }) {
   const varDone = q.variable_status === "approved";
-  const pageDone = !q.evidence || q.evidence.page_confirmed;
   const approved = q.status === "approved";
   const rejected = q.status === "rejected";
   return (
@@ -136,6 +187,9 @@ function QuestionCard({ q, meta, selected, onToggle, onApprove, onReject, onEdit
             <span key={o} className="rounded border border-slate-200 px-2 py-0.5 text-slate-700">{q.response_type === "scale" ? `${i + 1} · ` : ""}{o}</span>
           ))}
           {q.response_type === "yes_no" && <><span className="rounded border border-slate-200 px-2 py-0.5">Yes</span><span className="rounded border border-slate-200 px-2 py-0.5">No</span></>}
+          {!rejected && ["yes_no", "single_choice"].includes(q.response_type) && (
+            <button type="button" onClick={onEdit} className="rounded border border-dashed border-blue-300 px-2 py-0.5 font-medium text-blue-700 hover:bg-blue-50">+ Add option</button>
+          )}
           {q.allow_dont_know && <span className="rounded border border-dashed border-slate-300 px-2 py-0.5 text-slate-500">Don't know</span>}
           {q.allow_na && <span className="rounded border border-dashed border-slate-300 px-2 py-0.5 text-slate-500">Not applicable</span>}
         </div>
@@ -157,10 +211,7 @@ function QuestionCard({ q, meta, selected, onToggle, onApprove, onReject, onEdit
               action={<Button kind="plain" className="!py-1 text-xs" busy={busy === `v${q.variable_id}`} onClick={onApproveVariable}>Approve variable</Button>}>
               Variable <b className="break-all">{q.variable}</b> {varDone ? "approved" : "needs approval"}
             </Step>
-            <Step n="2" done={pageDone}>
-              {q.evidence ? (pageDone ? `Source page checked (printed p. ${q.evidence.printed_page})` : "Source page not checked: use Check page above") : "No source page to check"}
-            </Step>
-            <Step n="3" done={approved}
+            <Step n="2" done={approved}
               action={<Button className="!py-1 text-xs" busy={busy === `a${q.id}`} onClick={onApprove}>{varDone ? "Approve question" : "Approve question + variable"}</Button>}>
               Question {approved ? "approved" : "not approved yet"}
             </Step>
@@ -282,7 +333,7 @@ export default function Questions({ meta, params = {}, onChange = () => {} }: Pa
         <p className="text-sm text-slate-700">Each question needs three ticks before it can be published:
           <b> 1</b> its variable approved, <b>2</b> its source page checked against the PDF, <b>3</b> the question approved.
           Work through <b>Needs review</b> until it is empty, then go to <b>3. Publish</b>.</p>
-        <div className="mt-3 grid gap-2 sm:grid-cols-[2fr_1fr_1fr_1fr_1fr]">
+        <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[2fr_1fr_1fr_1fr_1fr]">
           <Field label="Show questions from">
             <select value={scope} onChange={(e) => { setScope(e.target.value); setSelected([]); }}>
               <option value="all">All questions ({questions.data.length})</option>

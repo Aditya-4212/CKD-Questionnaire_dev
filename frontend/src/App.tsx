@@ -9,7 +9,7 @@ import AdminPortal from "./admin/AdminPortal";
 import FieldPortal from "./field/FieldPortal";
 import PublicSurvey from "./field/PublicSurvey";
 
-// "#field" opens the field worker app; every other address opens the main app (Studies first).
+// "#field" opens the field worker app; every other address opens the main app (Dashboard first).
 const view = () => (location.hash.replace(/^#/, "").split(/[/?]/)[0] === "field" ? "field" : "main");
 
 function AuthForm({ setup, onDone }: { setup?: boolean; onDone: (user: User) => void }) {
@@ -68,15 +68,17 @@ function AuthForm({ setup, onDone }: { setup?: boolean; onDone: (user: User) => 
 /** Top bar shared by both portals. No page navigation here: the Admin portal's pages are in its left sidebar.
  *  In the Field portal (which has no sidebar) it carries one button back to the Admin portal. */
 /** Top bar of the main app and the field worker app. */
-export function TopBar({ right, loginRequired, title = "Research Questionnaires" }:
-  { right?: ReactNode; loginRequired?: boolean; title?: string }) {
+export function TopBar({ right, loginRequired, title = "Research Questionnaires", home = true }:
+  { right?: ReactNode; loginRequired?: boolean; title?: string; home?: boolean }) {
+  // The logo opens the Dashboard only where the admin screens can be opened; in the Field portal it is plain.
+  const Brand = home ? "a" : "span";
   return (
     <header className="sticky top-0 z-30 bg-blue-900 text-white shadow">
       <div className="flex items-center gap-3 px-4 py-2.5">
-        <a href="#studies" className="flex items-center gap-2 font-semibold whitespace-nowrap">
+        <Brand {...(home ? { href: "#dashboard" } : {})} className="flex items-center gap-2 font-semibold whitespace-nowrap">
           <img src="/logo.png" alt="Sri Sathya Sai Institute of Higher Learning logo" className="size-9 rounded-full bg-white p-0.5" />
           <span className="hidden sm:inline">{title}</span>
-        </a>
+        </Brand>
         <span className="flex-1" />
         {!loginRequired && (
           <span className="hidden rounded-full bg-amber-300/90 px-2.5 py-0.5 text-xs font-medium text-amber-950 md:inline"
@@ -123,8 +125,9 @@ function PasswordDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
+// Shown in the Field portal only while an administrator is signed in on this device (never to field workers).
 const backToApp = (
-  <a href="#studies" className="rounded-lg border border-white/30 px-3 py-1.5 text-sm whitespace-nowrap hover:bg-white/10">← Studies</a>
+  <a href="#dashboard" className="rounded-lg border border-white/30 px-3 py-1.5 text-sm whitespace-nowrap hover:bg-white/10">← Admin</a>
 );
 
 /** Each setState replaces the whole state (fields left out become undefined), as in earlier versions. */
@@ -177,7 +180,7 @@ export default function App() {
   if (!state.loginRequired) {
     const openField = () => { location.hash = "field"; };
     if (mode === "field")
-      return <FieldPortal loginRequired={false} fieldLogin={state.fieldLogin} topBar={(right?: ReactNode) => <TopBar title="Field worker app" right={<>{right}</>} />} />;
+      return <FieldPortal loginRequired={false} fieldLogin={state.fieldLogin} topBar={(right?: ReactNode) => <TopBar title="Field worker app" home={false} right={<>{right}</>} />} />;
     return <AdminPortal loginRequired={false} onOpenField={openField} topBar={(right?: ReactNode) => <TopBar right={right} />} />;
   }
 
@@ -208,7 +211,7 @@ export default function App() {
   );
   const dialog = passwordOpen && <PasswordDialog onClose={() => setPasswordOpen(false)} />;
   if (!isAdmin)
-    return <>{dialog}<FieldPortal loginRequired user={user} topBar={() => <TopBar loginRequired title="Field worker app" right={logoutButton} />} /></>;
+    return <>{dialog}<FieldPortal loginRequired user={user} topBar={() => <TopBar loginRequired title="Field worker app" home={false} right={logoutButton} />} /></>;
   if (mode === "field")
     // The researcher stays signed in; a field worker signs in to the Field portal on its own (their interviews are theirs).
     return <>{dialog}<FieldPortal loginRequired={false} fieldLogin topBar={(right?: ReactNode) => <TopBar loginRequired title="Field worker app" right={<>{backToApp}{right}{logoutButton}</>} />} /></>;

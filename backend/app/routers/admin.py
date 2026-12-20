@@ -928,6 +928,7 @@ def questionnaire_out(q: Questionnaire, db: DB | None = None) -> dict:
                                                          Assignment.active.is_(True)).count() if version_ids else 0,
             "changed": changed_since_publish(q, db),
             "study_id": q.study_id,
+            "share_link": share_link(q, db),
         }
     return {
         **extra,
@@ -944,6 +945,22 @@ def questionnaire_out(q: Questionnaire, db: DB | None = None) -> dict:
                       "language": v.language or "en", "language_label": i18n.label(v.language or "en")}
                      for v in q.versions],
     }
+
+
+def share_link(q: Questionnaire, db: DB) -> dict | None:
+    """The newest participant link of the live version that can still be shown and used (None if there is none)."""
+    if not q.versions:
+        return None
+    live = max(q.versions, key=lambda v: v.number)
+    links = db.query(PublicFormLink).filter(PublicFormLink.version_id == live.id).order_by(PublicFormLink.id.desc()).all()
+    for link in links:
+        count, state = link_state(db, link)
+        if state == "active":
+            if not link.share_path:  # made before v25: only its fingerprint was kept
+                return {"hidden": True, "version": live.number}
+            return {"path": link.share_path, "version": live.number, "responses": count,
+                    "expires_at": link.expires_at.isoformat() + "Z" if link.expires_at else None}
+    return None
 
 
 def changed_since_publish(item: Questionnaire, db: DB) -> bool:
@@ -1004,7 +1021,7 @@ def edit_questionnaire(qn_id: int, body: QuestionnaireIn, db: DB = Depends(get_d
 
 
 @router.post("/questionnaires/{qn_id}/publish")
-def publish(qn_id: int, body: PublishIn, db: DB = Depends(get_db)):
+def publish(qn_id: int, body: PublishIn, user: User = Depends(auth.require_admin), db: DB = Depends(get_db)):
     item = get_or_404(db, Questionnaire, qn_id)
     by_id = {q.id: q for q in db.query(Question).filter(Question.id.in_(item.question_ids))}
     chosen = [by_id[i] for i in item.question_ids if i in by_id]
@@ -1032,6 +1049,9 @@ def publish(qn_id: int, body: PublishIn, db: DB = Depends(get_db)):
                       respondent_group=item.respondent_group, language=item.language or "en",
                       consent_text=item.consent_text, questions=snapshot, approved_by=body.approved_by, approval_note=note, reviewed=reviewed)
     db.add(version)
+    db.flush()
+    # Every published version gets its participant link straight away (no expiry), shown under the title.
+    new_public_link(db, version.id, user, None, None)
     db.commit()
     db.refresh(item)
     return questionnaire_out(item, db)
@@ -1334,20 +1354,27 @@ def public_links(db: DB = Depends(get_db)):
     return result
 
 
-@router.post("/versions/{version_id}/public-links")
-def create_public_link(version_id: int, body: PublicLinkIn,
-                       user: User = Depends(auth.require_admin), db: DB = Depends(get_db)):
-    version = get_or_404(db, Version, version_id)
+def new_public_link(db: DB, version_id: int, user: User, expires_in_days: int | None,
+                    max_responses: int | None) -> PublicFormLink:
+    """Make a participant link for a published version (older active links for it stop working). Not committed."""
     # A new link supersedes older active links for the same published version.
     for old in db.query(PublicFormLink).filter_by(version_id=version_id, active=True):
         old.active = False
     token = secrets.token_urlsafe(32)
     link = PublicFormLink(token_hash=token_digest(token), version_id=version_id, created_by=user.id,
-                          expires_at=now() + timedelta(days=body.expires_in_days) if body.expires_in_days else None,
-                          max_responses=body.max_responses)
+                          expires_at=now() + timedelta(days=expires_in_days) if expires_in_days else None,
+                          max_responses=max_responses, share_path=f"/survey/{token}")
     db.add(link)
+    return link
+
+
+@router.post("/versions/{version_id}/public-links")
+def create_public_link(version_id: int, body: PublicLinkIn,
+                       user: User = Depends(auth.require_admin), db: DB = Depends(get_db)):
+    get_or_404(db, Version, version_id)
+    link = new_public_link(db, version_id, user, body.expires_in_days, body.max_responses)
     db.commit()
-    return {"id": link.id, "path": f"/survey/{token}", "expires_at": link.expires_at.isoformat() + "Z" if link.expires_at else None}
+    return {"id": link.id, "path": link.share_path, "expires_at": link.expires_at.isoformat() + "Z" if link.expires_at else None}
 
 
 @router.post("/public-links/{link_id}/revoke")

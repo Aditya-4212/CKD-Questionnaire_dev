@@ -45,7 +45,7 @@ function PublicLinks({ versions, links, initialVersion, run, busy, onChange }: {
         <div className="mt-3 rounded-lg border border-blue-300 bg-blue-50 p-3">
           <p className="text-sm font-medium">New link for {created.label}</p>
           <p className="my-1 font-mono text-sm break-all">{created.url}</p>
-          <p className="text-xs text-slate-600">{created.expires_at ? `Expires ${when(created.expires_at)}.` : "Does not expire."} Only a fingerprint of the link is stored, so it cannot be shown again: copy it now.</p>
+          <p className="text-xs text-slate-600">{created.expires_at ? `Expires ${when(created.expires_at)}.` : "Does not expire."} It is also shown on the Publish page, under the questionnaire's name.</p>
           <div className="mt-2 flex flex-wrap gap-2">
             <Button onClick={() => copyText(created.url)}>Copy link</Button>
             <Button kind="plain" onClick={() => window.open(created.url, "_blank")}>Open form</Button>

@@ -52,7 +52,8 @@ class Location(BaseModel):
     """Where the interview took place, from the phone's GPS (optional). Accuracy in metres."""
     latitude: float | None = None
     longitude: float | None = None
-    accuracy: float | None = Field(default=None, ge=0, le=100000)
+    # Laptops without GPS can report city-level readings (over 100 km); keep them rather than refuse the save.
+    accuracy: float | None = Field(default=None, ge=0, le=20_000_000)
 
 
 def apply_location(survey: Survey, loc: Location | None) -> None:

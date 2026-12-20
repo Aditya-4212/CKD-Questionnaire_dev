@@ -372,8 +372,8 @@ def _generate_patient_questionnaire(db: DB, doc: Document, language: str, t: tra
         "repeat testing; plus delays between these steps, costs paid, and barriers (distance, cost, availability).\n"
         "Do NOT ask about other diseases or programmes (diabetes care, hypertension control, cancer, tobacco, "
         "mental health...) unless the question is about kidney screening for that patient.\n\n"
-        "For number questions, state the unit and period in the question (e.g. 'in the last 12 months', "
-        "'in months', 'in rupees').\n\n"
+        "ANSWER FORMAT (strict): every question must be answerable Yes or No. Ask about a delay, cost or count "
+        "as a Yes/No question (e.g. 'Did you wait more than 3 months for your repeat test?').\n\n"
         "STRICT RELEVANCE RULES:\n"
         "- Every question must be directly supported by the supplied document and relevant to the "
         "patient's own experience, history, access, care or understanding.\n"
@@ -383,10 +383,8 @@ def _generate_patient_questionnaire(db: DB, doc: Document, language: str, t: tra
         "- If the document does not support a patient-answerable question, return no item for it.\n"
         "- Use simple, respectful, neutral language; one idea per question; avoid leading wording.\n"
         "- Do not request names, phone numbers, addresses, Aadhaar numbers or other identifiers.\n"
-        "- response_type: yes_no for yes/no questions (preferred); number only for a count or time; "
-        "single_choice when the patient picks one of several named answers (e.g. where they were tested), "
-        "with 2-8 short options that cover the realistic answers; scale for agreement or frequency, with "
-        "3-7 ordered point labels from lowest to highest. options must be empty for yes_no and number.\n"
+        "- response_type must be yes_no for every question, and options must be empty. The researcher adds "
+        "further answer options by hand if a question needs them.\n"
         "- Each item must include an exact verbatim quote (at least 20 characters) from the stated page. "
         "Do not paraphrase the quote.\n"
         "- domain must be exactly one of these existing research domains: " + ", ".join(domain_names) + "\n"
@@ -479,12 +477,11 @@ def _generate_patient_questionnaire(db: DB, doc: Document, language: str, t: tra
                 reused += 1
                 verdict(item, "reused", f"same as {earlier.code} from an earlier run (kept with your edits)", earlier.id)
             continue
-        try:
-            options = answers.clean_options(item.response_type, item.options)
-        except ValueError as e:
+        if item.response_type != "yes_no":  # only Yes/No questions; cannot be converted without changing the meaning
             rejected += 1
-            verdict(item, "rejected", f"answer options: {e}")
+            verdict(item, "rejected", "not a Yes/No question (write it by hand if it needs other answers)")
             continue
+        options = answers.clean_options("yes_no", [])
         # Off-topic guard: the quote or the question itself must mention CKD/UACR terms.
         if pdf.relevance(f"{quote} {question_text} {english_meaning}") == 0:
             rejected += 1

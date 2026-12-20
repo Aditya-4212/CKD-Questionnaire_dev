@@ -175,19 +175,37 @@ export function uploadWithProgress<T = Json>(path: string, field: string, file: 
   return { promise, cancel: () => xhr.abort() };
 }
 
+type Position = { latitude: number; longitude: number; accuracy: number };
+
+/** One reading from the browser; rejects with the browser's GeolocationPositionError. */
+const readPosition = (options: PositionOptions) => new Promise<Position>((resolve, reject) =>
+  navigator.geolocation.getCurrentPosition(
+    (p) => resolve({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: Math.round(p.coords.accuracy * 10) / 10 }),
+    reject, options));
+
 /** Read the phone's GPS once. Resolves with degrees and accuracy in metres; rejects with a plain message. */
-export function currentPosition(timeoutMs = 20000): Promise<{ latitude: number; longitude: number; accuracy: number }> {
-  return new Promise((resolve, reject) => {
-    if (!("geolocation" in navigator)) return reject(new Error("This device or browser cannot share its location."));
-    navigator.geolocation.getCurrentPosition(
-      (p) => resolve({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: Math.round(p.coords.accuracy * 10) / 10 }),
-      (e) => reject(new Error(
-        e.code === e.PERMISSION_DENIED ? "Location permission was refused. Allow location for this site in the browser settings, or continue without it."
-          : e.code === e.TIMEOUT ? "No GPS fix yet. Move to an open place and try again, or continue without it."
-            : "The location could not be read. Continue without it, or try again.")),
-      { enableHighAccuracy: true, timeout: timeoutMs, maximumAge: 0 },
-    );
-  });
+export async function currentPosition(timeoutMs = 20000): Promise<Position> {
+  if (!("geolocation" in navigator)) throw new Error("This device or browser cannot share its location. Continue without it.");
+  // Browsers share the location only with secure pages: https:// addresses, or localhost on the same device.
+  // A phone opening http://192.168.x.x (python run.py --lan) is refused without even asking.
+  if (!window.isSecureContext)
+    throw new Error(`Location cannot be read on this address (${location.host}): phones share their location only with secure https:// addresses. `
+      + "Open the app at its https:// address (for example the online address), or continue without location.");
+  try {
+    return await readPosition({ enableHighAccuracy: true, timeout: timeoutMs, maximumAge: 0 });
+  } catch (first) {
+    const e = first as GeolocationPositionError;
+    if (e.code === e.PERMISSION_DENIED)
+      throw new Error("Location is blocked for this site. Tap the lock or ⓘ icon next to the address → Permissions → Location → Allow, "
+        + "and check that the phone's Location is switched on. Then press the button again, or continue without it.");
+    // No precise GPS fix in time (indoors, weak signal) or no GPS chip (laptops): take a quicker, rougher reading.
+    try {
+      return await readPosition({ enableHighAccuracy: false, timeout: 15000, maximumAge: 5 * 60 * 1000 });
+    } catch {
+      throw new Error(e.code === e.TIMEOUT ? "No GPS fix yet. Check that the phone's Location is on, move to an open place and try again, or continue without it."
+        : "The location could not be read. Check that the phone's Location is on and try again, or continue without it.");
+    }
+  }
 }
 
 /**

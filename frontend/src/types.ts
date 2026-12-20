@@ -81,6 +81,9 @@ export interface FieldSurvey extends FieldSurveySummary {
 export interface Message {
   text: string;
   error?: boolean;
+  /** Set by useAction: shown as a pop-up at the top right that closes by itself (dismiss closes it now). */
+  toast?: boolean;
+  dismiss?: () => void;
 }
 
 /** What the Admin portal gives every page in its sidebar. */

@@ -10,7 +10,6 @@ const PROGRESS = ["Reading your topic and documentsâ€¦", "Writing the questionsâ
 export default function GenerateStep({ study, setStudy, meta, next }: StepProps) {
   const existing = study.questionnaire?.questions?.length || 0;
   const [opts, setOpts] = useState({ count: 15, language: study.language || "en", answer_format: "yes_no", fresh: existing > 0 });
-  const [more, setMore] = useState(false);
   const [tick, setTick] = useState(0);
   const { message, busy, run } = useAction();
   useEffect(() => {
@@ -67,15 +66,7 @@ export default function GenerateStep({ study, setStudy, meta, next }: StepProps)
             </select>
           </label>
         </div>
-        {more ? (
-          <fieldset className="mt-4">
-            <legend className="mb-1 text-sm font-medium">Answers</legend>
-            <label className="flex items-center gap-2 text-sm"><input type="radio" checked={opts.answer_format === "yes_no"} onChange={() => setOpts({ ...opts, answer_format: "yes_no" })} /> Yes / No (recommended for interviews)</label>
-            <label className="mt-1 flex items-center gap-2 text-sm"><input type="radio" checked={opts.answer_format === "mixed"} onChange={() => setOpts({ ...opts, answer_format: "mixed" })} /> Mixed: Yes / No, numbers and choices where needed</label>
-          </fieldset>
-        ) : (
-          <button type="button" className="mt-3 text-sm text-blue-700 hover:underline" onClick={() => setMore(true)}>More options</button>
-        )}
+        <p className="mt-3 text-sm text-slate-600">Answers: every question is Yes / No. You can add more answer options to any question on the Questions page.</p>
         {existing > 0 && (
           <div className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
             This replaces the {existing} questions you have now.

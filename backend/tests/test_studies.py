@@ -253,3 +253,16 @@ def test_daily_limit_is_not_retried(monkeypatch):
     with pytest.raises(gemini.GeminiError, match="daily Gemini limit"):
         REAL_GENERATE("a prompt that is not cached", study_ai.Rewrite)
     assert len(calls) == 1  # no retries that would fail and still count
+
+
+def test_answers_are_yes_no_even_if_mixed_is_asked(c):
+    """v25: questions are always Yes/No. An old screen or script asking for "mixed" answers gets Yes/No too; the
+    researcher adds other options by hand on the Questions page."""
+    sid = ok(c.post("/api/admin/studies", json={"topic": "Hypertension", "focus": "yes/no only check",
+                                                 "respondent_group": "patient"}))["id"]
+    ok(c.post(f"/api/admin/studies/{sid}/understand"))
+    g = ok(c.post(f"/api/admin/studies/{sid}/generate", json={"count": 10, "answer_format": "mixed"}))
+    assert "Every question must be answerable Yes or No" in seen["GenDraft"][-1]
+    questions = g["study"]["questionnaire"]["questions"]
+    assert questions and all(q["response_type"] == "yes_no" for q in questions)
+    assert "How much would you pay for a machine?" not in [q["text"] for q in questions]  # the scale question

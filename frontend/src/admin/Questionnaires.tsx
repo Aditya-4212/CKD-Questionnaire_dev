@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Callback, Json, PageProps } from "../types";
 import { del, download, post, put } from "../shared/api";
-import { AnswerPreview, Badge, Button, Card, Empty, Field, LanguageTag, Loading, Menu, Modal, Notice, PageHeader, safeFileName, useAction, useData } from "../shared/ui";
+import { AnswerPreview, Badge, Button, Card, copyText, Empty, Field, LanguageTag, Loading, Menu, Modal, Notice, PageHeader, safeFileName, useAction, useData } from "../shared/ui";
 import { go } from "../shared/nav";
 
 const ISSUE_TEXT: Record<string, Json> = {
@@ -125,6 +125,28 @@ function PublishDialog({ qn, onDone, onCancel }: { qn: Json; onDone: Callback; o
   );
 }
 
+/** The participant link of the live version, under the questionnaire's name: copy it or open it. */
+function ShareLink({ q, live, busy, onMake, onCopy }: { q: Json; live: Json; busy: Json; onMake: Callback; onCopy: Callback }) {
+  const link = q.share_link;
+  if (link?.path) {
+    const url = `${location.origin}${link.path}`;
+    return (
+      <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+        <span className="font-medium text-slate-700">Participant link (v{link.version}):</span>
+        <a href={url} target="_blank" rel="noreferrer" className="min-w-0 max-w-full truncate font-mono text-xs text-blue-700 hover:underline sm:max-w-md">{url}</a>
+        <Button kind="plain" className="!px-2 !py-0.5 text-xs" onClick={() => onCopy(url)}>Copy</Button>
+        {link.expires_at && <span className="text-xs text-slate-500">expires {new Date(link.expires_at).toLocaleDateString()}</span>}
+      </div>
+    );
+  }
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-slate-600">
+      <span>{link?.hidden ? `Version ${link.version} has a link made before this update, which cannot be shown here.` : `Version ${live.number} has no working participant link.`}</span>
+      <Button kind="plain" className="!px-2 !py-0.5 text-xs" busy={busy} onClick={onMake}>Make a link</Button>
+    </div>
+  );
+}
+
 const STATUS = (q: Json) => !q.versions.length ? ["Draft", "bg-amber-100 text-amber-900"]
   : q.changed ? [`Live v${q.versions.length} · changes not published`, "bg-blue-100 text-blue-900"]
     : [`Live v${q.versions.length}`, "bg-green-100 text-green-800"];
@@ -163,6 +185,9 @@ export default function Questionnaires({ meta, onChange = () => {} }: PageProps)
   const byId = new Map(questions.data.map((q: Json) => [q.id, q]));
   const fileName = (title: Json, label: Json, ext: Json) => `${safeFileName(title)}_${label}.${ext}`;
   const get = (key: Json, path: Json, name: Json) => run(key, () => download(path, name));
+  const makeLink = (q: Json, live: Json) => (!q.share_link?.hidden
+    || confirm("Make a new participant link?\n\nThe old link stops working, so send the new one to anyone who still needs it."))
+    && run(`link${q.id}`, async () => { await post(`/admin/versions/${live.id}/public-links`, { expires_in_days: null }); await reload(); }, "New participant link made.");
 
   const save = (e: Json) => {
     e.preventDefault();
@@ -242,6 +267,8 @@ export default function Questionnaires({ meta, onChange = () => {} }: PageProps)
             <div className="flex flex-wrap items-start gap-3">
               <div className="min-w-0 flex-1">
                 <h3 lang={q.language} className="text-lg font-semibold">{q.title}</h3>
+                {live && <ShareLink q={q} live={live} busy={busy === `link${q.id}`} onMake={() => makeLink(q, live)}
+                  onCopy={(url: string) => run("copy", async () => { if (!(await copyText(url))) throw new Error("Could not copy: select the link and copy it by hand."); }, "Link copied.")} />}
                 <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-600">
                   <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${colour}`}>{status}</span>
                   <LanguageTag code={q.language} label={q.language_label} always />
@@ -255,11 +282,8 @@ export default function Questionnaires({ meta, onChange = () => {} }: PageProps)
                 <Menu label="Download" items={[
                   { label: "Form as PDF (current draft)", disabled: !n, onClick: () => get(`pdf${q.id}`, `/admin/questionnaires/${q.id}/form.pdf`, fileName(q.title, "draft", "pdf")) },
                   { label: "Form as Word (current draft)", disabled: !n, onClick: () => get(`doc${q.id}`, `/admin/questionnaires/${q.id}/form.docx`, fileName(q.title, "draft", "docx")) },
-                  { label: "Form as Excel (current draft)", disabled: !n, onClick: () => get(`xls${q.id}`, `/admin/questionnaires/${q.id}/form.xlsx`, fileName(q.title, "draft", "xlsx")) },
                   { label: `Form as PDF (live v${live?.number})`, hidden: !live, onClick: () => get(`vpdf${q.id}`, `/admin/versions/${live.id}/form.pdf`, fileName(live.title, `v${live.number}`, "pdf")) },
                   { label: `Form as Word (live v${live?.number})`, hidden: !live, onClick: () => get(`vdoc${q.id}`, `/admin/versions/${live.id}/form.docx`, fileName(live.title, `v${live.number}`, "docx")) },
-                  { label: `Form as Excel (live v${live?.number})`, hidden: !live, onClick: () => get(`vxls${q.id}`, `/admin/versions/${live.id}/form.xlsx`, fileName(live.title, `v${live.number}`, "xlsx")) },
-                  { label: `Filled forms as Excel (live v${live?.number})`, hidden: !live, onClick: () => get(`vfill${q.id}`, `/admin/versions/${live.id}/responses.xlsx`, fileName(live.title, `v${live.number}_filled_forms`, "xlsx")) },
                 ]} />
                 <Menu items={[
                   { label: "Edit questions and consent", onClick: () => { setForm({ ...q }); scrollTo(0, 0); } },

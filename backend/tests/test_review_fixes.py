@@ -46,14 +46,14 @@ def draft():
     return gemini.PatientQuestionnaireDraft(title="Patient UACR survey", items=[
         q(**ITEM, variable_name="UACR_Test_Received", page=2, quote=REAL,
           text="Have you had a urine test for kidney damage (UACR) in the last year?"),
-        q(**ITEM, variable_name="UACR_Test_Place", page=3, quote=PLACE, response_type="single_choice",
-          options=["PHC", "CHC", "District hospital", "Private laboratory"],
+        # The AI now writes Yes/No questions only; the researcher adds the place options by hand (below).
+        q(**ITEM, variable_name="UACR_Test_Place", page=3, quote=PLACE,
           text="Where was your most recent urine test for kidney damage done?"),
         q(**ITEM, variable_name="Invented", page=2, quote="The government gives every patient free dialysis at home.",
           text="Did you receive free dialysis at home?"),                       # quote not in the document
         q(**ITEM, variable_name="WrongPage", page=1, quote=REAL, text="Wrong page question text?"),  # wrong page
         q(**ITEM, variable_name="BadChoice", page=3, quote=PLACE, response_type="single_choice", options=["Only one"],
-          text="A choice question with a single option?"),                     # invalid options
+          text="A choice question with a single option?"),                     # not Yes/No: rejected
     ])
 
 
@@ -104,6 +104,14 @@ def test_patient_questionnaire_end_to_end(c, A, monkeypatch):
     assert r["variables_approved"] == ["UACR_Test_Place", "UACR_Test_Received"]
     variables = [v for v in ok(c.get("/api/admin/variables", headers=A)) if v["name"] in ("UACR_Test_Received", "UACR_Test_Place")]
     assert {v["status"] for v in variables} == {"approved"}
+    assert choice["response_type"] == "yes_no" and choice["options"] == []
+    # the researcher adds answer options to the Yes/No question: it becomes multiple choice and needs approval again
+    edit = {k: choice[k] for k in ("text", "variable_id", "respondent_group", "evidence_id", "purpose")}
+    choice = ok(c.put(f"/api/admin/questions/{choice['id']}", headers=A, json={
+        **edit, "response_type": "single_choice", "options": ["PHC", "CHC", "District hospital", "Private laboratory"]}))
+    assert choice["status"] == "draft"
+    ok(c.post("/api/admin/questions/status", headers=A, json={"ids": [choice["id"]], "status": "approved"}))
+    choice = next(q for q in ok(c.get("/api/admin/questions", headers=A)) if q["id"] == choice["id"])
 
     # fix 4: printed page detected from the footer (PDF page 2 is printed page 6)
     assert yes_no["evidence"]["page"] == 2 and yes_no["evidence"]["printed_page"] == "6"

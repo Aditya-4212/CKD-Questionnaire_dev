@@ -216,6 +216,10 @@ documents. The app sends document text and question wording, never survey respon
 
 Open the printed address on the phone. Allow Python through the firewall if asked.
 
+GPS: phones share their location only with secure `https://` addresses, so **Record location** does not work on
+the `http://` Wi-Fi address (the app says so). Everything else works. For GPS, use the app's online `https://`
+address (Railway, Render or your own server).
+
 **Limits to know before real fieldwork**
 - Login is on. Keep it on (do not start with `CKD_LOGIN_ENABLED=0`) when using `--lan` with other people.
 - `--lan` is plain HTTP, for testing on a trusted network. For real data collection, host it on a

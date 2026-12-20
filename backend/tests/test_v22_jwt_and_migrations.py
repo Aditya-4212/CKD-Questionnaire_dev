@@ -119,7 +119,7 @@ def test_role_comes_from_the_database_not_the_token(c):
 @pytest.mark.filterwarnings("ignore:Did not recognize type 'geography'")
 def test_database_is_at_the_latest_migration_and_matches_the_models(c):
     with engine.connect() as conn:
-        assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0002_location_odk"
+        assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0003_share_link"
         diff = compare_metadata(MigrationContext.configure(conn, opts={
             "include_object": lambda obj, name, *a: name not in {"geom", "ix_surveys_geom", "spatial_ref_sys"},
             "compare_type": True}), Base.metadata)
@@ -148,7 +148,7 @@ def test_a_version_21_database_is_upgraded_without_losing_data():
                              "VALUES ('old-worker', 'Old', 'x$y', 'field', 1, '2026-01-01 00:00:00')")
     database.migrate(old)
     with old.connect() as conn:
-        assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0002_location_odk"
+        assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0003_share_link"
         assert conn.execute(text("SELECT username FROM users")).scalar() == "old-worker"
         columns = {col["name"] for col in inspect(conn).get_columns("surveys")}
         assert {"latitude", "longitude", "location_accuracy", "external_id"} <= columns

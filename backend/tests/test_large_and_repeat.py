@@ -38,9 +38,8 @@ def draft():
     return gemini.PatientQuestionnaireDraft(title="Patient UACR survey", items=[
         q(**ITEM, variable_name="Repeat_UACR_Received", page=2, quote=REAL,
           text="In the last 12 months, did you get a urine test for kidney damage (UACR)?"),
-        q(**ITEM, variable_name="Repeat_UACR_Place", page=3, quote=PLACE, response_type="single_choice",
-          options=["PHC", "CHC", "District hospital", "Private laboratory"],
-          text="At which place was your latest urine test for kidney damage (UACR) done?"),
+        q(**ITEM, variable_name="Repeat_UACR_Place", page=3, quote=PLACE,
+          text="Was your latest urine test for kidney damage (UACR) done at a government facility?"),
     ])
 
 

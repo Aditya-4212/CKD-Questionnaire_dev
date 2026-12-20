@@ -34,8 +34,8 @@ def telugu_draft():
     return gemini.PatientQuestionnaireDraftLocal(title="కిడ్నీ పరీక్ష సర్వే", consent_text=TE_CONSENT, items=[
         q(**ITEM, variable_name="Lang_UACR_Received", page=2, quote=QUOTE, text=TE_Q,
           english_meaning="In the last 12 months, did you get a urine test that shows kidney damage (UACR)?"),
-        q(**ITEM, variable_name="Lang_UACR_Place", page=2, quote=PLACE, text=TE_PLACE, response_type="single_choice",
-          options=TE_OPTIONS, english_meaning="Where was your last UACR urine test done? Options: 1) PHC "
+        # Yes/No only from the AI; the researcher adds the Telugu place options by hand in the test below.
+        q(**ITEM, variable_name="Lang_UACR_Place", page=2, quote=PLACE, text=TE_PLACE, english_meaning="Where was your last UACR urine test done? Options: 1) PHC "
                                               "2) District hospital 3) Private lab"),
         # Written in English although Telugu was asked for: must be rejected.
         q(**ITEM, variable_name="Lang_Wrong_Script", page=2, quote=QUOTE,
@@ -101,6 +101,11 @@ def test_generate_directly_in_telugu(c, doc_id, monkeypatch):
     made = [questions[i] for i in res["question_ids"]]
     assert [q["text"] for q in made] == [TE_Q, TE_PLACE]
     assert all(q["language"] == "te" and q["text_en"] for q in made)
+    assert made[1]["response_type"] == "yes_no" and made[1]["options"] == []
+    # The researcher adds Telugu answer options to the second question: it becomes multiple choice.
+    ok(c.post("/api/admin/questions/status", json={"ids": [made[1]["id"]], "status": "approved", "approve_variables": True}))
+    edit = {k: made[1][k] for k in ("text", "text_en", "language", "variable_id", "respondent_group", "evidence_id", "purpose")}
+    made[1] = ok(c.put(f"/api/admin/questions/{made[1]['id']}", json={**edit, "response_type": "single_choice", "options": TE_OPTIONS}))
     assert made[1]["options"] == TE_OPTIONS
     qn = next(x for x in ok(c.get("/api/admin/questionnaires")) if x["id"] == res["questionnaire_id"])
     assert qn["language"] == "te" and qn["consent_text"] == TE_CONSENT and qn["title"] == "కిడ్నీ పరీక్ష సర్వే"

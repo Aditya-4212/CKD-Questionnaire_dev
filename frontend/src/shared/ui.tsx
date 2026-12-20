@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { api, openPdf, patch } from "./api";
 import type { Json, Message } from "../types";
@@ -62,7 +62,14 @@ export const Badge = ({ value, label }: { value: string; label?: ReactNode }) =>
 );
 
 export const Notice = ({ message }: { message: Message | null | undefined }) =>
-  message?.text ? (
+  message?.text && message.toast ? (
+    // Result of an action: a pop-up under the top bar, on the right, that closes by itself.
+    <div role="status" aria-live="polite"
+      className={`fixed inset-x-3 top-16 z-[60] mx-auto flex max-w-md items-start gap-3 rounded-lg border p-3 text-sm shadow-lg sm:left-auto sm:right-4 sm:mx-0 ${message.error ? "border-red-300 bg-red-50 text-red-800" : "border-green-300 bg-green-50 text-green-800"}`}>
+      <span className="min-w-0 flex-1">{message.text}</span>
+      <button type="button" aria-label="Close message" className="-m-1 rounded px-1.5 text-base leading-none opacity-70 hover:opacity-100" onClick={message.dismiss}>✕</button>
+    </div>
+  ) : message?.text ? (
     <div
       role="status"
       className={`rounded-lg border p-3 text-sm ${message.error ? "border-red-300 bg-red-50 text-red-800" : "border-green-300 bg-green-50 text-green-800"}`}
@@ -75,8 +82,18 @@ export const Empty = ({ children }: { children?: ReactNode }) => <p className="p
 
 /** Runs an action, showing its success text or error and tracking "busy". */
 export function useAction() {
-  const [message, setMessage] = useState<Message | null>(null);
+  const [message, setShown] = useState<Message | null>(null);
   const [busy, setBusy] = useState("");
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  // Messages pop up and close by themselves: 5 seconds for success, 12 for errors (or press ✕).
+  const setMessage = useCallback((m: Message | null) => {
+    window.clearTimeout(timer.current);
+    if (!m) return setShown(null);
+    const dismiss = () => { window.clearTimeout(timer.current); setShown(null); };
+    setShown({ ...m, toast: true, dismiss });
+    timer.current = window.setTimeout(() => setShown(null), m.error ? 12000 : 5000);
+  }, []);
   const run = async <T,>(key: string, fn: () => Promise<T> | T,
     success?: string | null | ((result: T) => string | undefined | null | false)): Promise<T | true | false> => {
     setBusy(key);
