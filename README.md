@@ -3,6 +3,13 @@
 Create a research questionnaire on **any topic** in five steps, then collect answers by link, through field workers in
 the app, or offline with **ODK Collect**.
 
+## Install on a phone
+
+Open the app's `https://` address on the phone (the online address, e.g. Railway). On **Android** (Chrome) tap
+**Install app** in the top bar or under the sign-in box. On **iPhone/iPad** (Safari) tap **Install app** and follow
+the two steps (Share → Add to Home Screen). It then opens from the home screen like an app. Updates arrive by
+themselves when the online app is updated.
+
 ## Tech stack (version 22)
 
 | Part | Technology |

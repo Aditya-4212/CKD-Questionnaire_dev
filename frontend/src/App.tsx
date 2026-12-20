@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { InstallApp } from "./shared/InstallApp";
 import type { FormEvent, ReactNode } from "react";
 import type { AuthStatus, User } from "./types";
 import { api, clearSurveyBackups, handOverDevice, hasToken, post, setExpiredHandler, setToken } from "./shared/api";
@@ -61,6 +62,7 @@ function AuthForm({ setup, onDone }: { setup?: boolean; onDone: (user: User) => 
           <Button type="submit" className="w-full" busy={busy}>{setup ? "Create account" : "Log in"}</Button>
         </form>
       </Card>
+      <div className="mt-4 flex justify-center"><InstallApp light /></div>
     </main>
   );
 }
@@ -86,6 +88,7 @@ export function TopBar({ right, loginRequired, title = "Research Questionnaires"
             Researcher login off
           </span>
         )}
+        <InstallApp />
         {right}
       </div>
     </header>

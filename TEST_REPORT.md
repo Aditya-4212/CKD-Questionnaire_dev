@@ -1,6 +1,6 @@
-# Test report — CKD–UACR Research and Field Survey app (v26, updated for v27 to v31)
+# Test report — CKD–UACR Research and Field Survey app (v26, updated for v27 to v32)
 
-Tested 20 December 2026, after the v25 to v31 changes. The real flow was not changed for the tests: the app ran as
+Tested 20 December 2026, after the v25 to v32 changes. The real flow was not changed for the tests: the app ran as
 it is deployed (researcher login on), with a fresh database. Earlier reports follow below.
 
 ## Summary
@@ -18,6 +18,7 @@ it is deployed (researcher login on), with a fresh database. Earlier reports fol
 | Browser check, v29 clean-up and OCR | **4 of 4 pass**: Dashboard has Upload documents with the OCR tick box (Open field survey gone) → a 3-page scanned PDF uploaded from the Dashboard is read with OCR and ready → one "Processing & history" page with both tabs, OCR step shown, old #history link works → one Preview button |
 | Browser check, v30 answers the same everywhere | **4 of 4 pass**: the Publish list shows the same answers as the downloaded PDF (Yes/No/Don't know; options + Don't know + Not applicable; number + both) → Edit shows Yes, No and the extra answers together → ticking Not applicable there shows it in the list and saves it → More → "Edit title, consent and question list" explains where answers are edited |
 | Browser check, v31 Dashboard (a month of sample data: 70 responses, 3 field workers, 2 questionnaires) | To do, 6 headline numbers, responses per day with hover and table, breakdowns by channel / area / questionnaire, field worker table and recent activity all correct; no sideways scrolling at 390, 900, 1440 and 2400 px; no bottom bar on any page; no page or console errors |
+| Browser check, v32 install on a phone | **4 of 4 pass**: Chrome reports a valid manifest and no installability errors (served as `application/manifest+json`) → the service worker registers and controls the page → with no signal the installed app opens and says it cannot reach the server → on an iPhone, Install app shows the Add to Home Screen steps |
 | Screen size and zoom: all 14 pages (13 researcher pages and the Field portal) at 7 widths, 360–1920 px, plus zoom 50%, 100%, 150% and 200% screenshots | **0 problems**: nothing cut off, no sideways scrolling; pages fill the screen when zoomed out |
 
 ## Browser run-through, login on

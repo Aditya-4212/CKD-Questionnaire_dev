@@ -1,5 +1,19 @@
 # Changes
 
+## 20 December 2026 (v32): install the app on a phone
+
+- **The app can be installed on a phone's home screen** and opens full screen, like an app, with its own icon
+  (the institute logo) and name "Questionnaires". It needs the `https://` address (for example the Railway one).
+  - **Android (Chrome):** tap **Install app** (in the top bar, or under the sign-in box), or Chrome's menu → **Install
+    app** / **Add to Home screen**. A long press on the icon offers shortcuts to **Field survey** and **Dashboard**.
+  - **iPhone / iPad (Safari):** tap **Install app** for the two steps: Share → **Add to Home Screen**.
+  - The button disappears once the app is opened from the home screen.
+- Added: `manifest.webmanifest`, home-screen icons (normal, Android maskable, Apple), and a small service worker
+  (`sw.js`). Pages always come from the server, so a new version shows at once; built files are kept on the phone
+  to open faster. Nothing from the API (answers, logins) is stored by it. With no signal the installed app still
+  opens and says it cannot reach the server.
+- Updating the app online updates the installed app too: nothing to reinstall.
+
 ## 20 December 2026 (v31): a real Dashboard, and no bottom bar
 
 - **The Dashboard is a survey-operations overview**, as used for field surveys:

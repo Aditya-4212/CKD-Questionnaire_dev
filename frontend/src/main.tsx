@@ -15,3 +15,8 @@ import "@fontsource/noto-sans-bengali/600.css";
 import "./index.css";
 
 createRoot(document.getElementById("root")!).render(<App />);
+
+// Lets phones install the app on the home screen (see public/sw.js). Only in the built app, not while developing.
+if ("serviceWorker" in navigator && import.meta.env.PROD) {
+  window.addEventListener("load", () => { navigator.serviceWorker.register("/sw.js").catch(() => {}); });
+}

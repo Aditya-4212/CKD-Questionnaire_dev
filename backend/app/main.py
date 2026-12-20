@@ -2,6 +2,10 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.responses import FileResponse, HTMLResponse
+import mimetypes
+
+# Phones read the app's install details from manifest.webmanifest; give it its proper type.
+mimetypes.add_type("application/manifest+json", ".webmanifest")
 from fastapi.staticfiles import StaticFiles
 
 from . import config
